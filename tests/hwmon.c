@@ -1,0 +1,78 @@
+#include <assert.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <math.h>
+#include "applesmc.h"
+#include "control.h"
+
+static void put(const char *dir, const char *name, const char *value)
+{
+    char path[PATH_MAX];
+    snprintf(path, sizeof(path), "%s/%s", dir, name);
+    FILE *f = fopen(path, "w");
+    assert(f);
+    assert(fputs(value, f) >= 0);
+    assert(fclose(f) == 0);
+}
+
+static int get(const char *path)
+{
+    FILE *f = fopen(path, "r");
+    int n = -1;
+    assert(f);
+    assert(fscanf(f, "%d", &n) == 1);
+    fclose(f);
+    return n;
+}
+
+int main(int argc, char **argv)
+{
+    assert(argc == 3);
+    int modern = !strcmp(argv[2], "modern");
+    struct applesmc smc = {0};
+    struct modelProfile profile = {0};
+    struct mfdconfig defaults = {0}, cfg = {0};
+    profile.defaultcfg = &defaults;
+    cfg.profile = &profile;
+    profile.fanctrl[0].floor = 50;
+    profile.fanctrl[0].ceiling = 80;
+    profile.fanctrl[0].min_speed = 2000;
+    profile.fanctrl[0].max_speed = 6000;
+    profile.fanctrl[0].sensor_cnt = 2;
+    strcpy(profile.fanctrl[0].sensors[0], "TCXC");
+    strcpy(profile.fanctrl[0].sensors[1], "TG0D");
+    find_applesmc(&smc);
+    assert(smc.fan_cnt == 1);
+    assert(smc.fans[0].auto_mode == (modern ? 2 : 0));
+    scan_sensors(&smc, cfg);
+    assert(smc.sensor_cnt == 3); /* includes a sparse sensor index */
+    read_sensors(&smc, cfg);
+    assert(smc.active_sensors == 2); /* ignore invalid negative sentinel */
+    assert(fabsf(smc.fans[0].sensor_avg - 65) < .01);
+    calc_fan(&smc, cfg);
+    assert(smc.fans[0].speed == 4000);
+    set_fan(&smc, cfg);
+    assert(get(smc.fans[0].manual_path) == 1);
+    assert(get(smc.fans[0].out_path) == 4000);
+    put(argv[1], "temp3_input", "90000\n");
+    read_sensors(&smc, cfg);
+    calc_fan(&smc, cfg);
+    assert(smc.fans[0].speed == 6000);
+    put(argv[1], "temp3_input", "-127000\n");
+    read_sensors(&smc, cfg);
+    calc_fan(&smc, cfg);
+    assert(smc.fans[0].speed == 6000); /* missing required GPU sensor */
+    put(argv[1], "temp3_input", "45000\n");
+    put(argv[1], "temp1_input", "40000\n");
+    read_sensors(&smc, cfg);
+    calc_fan(&smc, cfg);
+    assert(smc.fans[0].speed == 2000); /* no inverted below-floor curve */
+    restore_fans(&smc);
+    assert(get(smc.fans[0].manual_path) == (modern ? 2 : 0));
+    assert(!smc.fans[0].manual_owned);
+    free(smc.fans);
+    free(smc.sensors);
+    puts("PASS");
+    return 0;
+}

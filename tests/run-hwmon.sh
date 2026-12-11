@@ -1,0 +1,33 @@
+#!/bin/sh
+set -eu
+cd "$(dirname "$0")/.."
+tmp=$(mktemp -d)
+trap 'rm -rf "$tmp"' EXIT HUP INT TERM
+mkdir -p "$tmp/hwmon"
+cc -std=gnu99 -Wall -Wextra -Iinclude \
+    "-DHWMON_DIR=\"$tmp/hwmon\"" \
+    tests/hwmon.c src/applesmc.c src/control.c src/util.c -lm -o "$tmp/test"
+
+for abi in legacy modern; do
+    mkdir -p "$tmp/hwmon/hwmon0/device"
+    if [ "$abi" = legacy ]; then
+        d="$tmp/hwmon/hwmon0/device"
+        echo 0 > "$d/fan1_manual"
+        echo 2000 > "$d/fan1_output"
+    else
+        d="$tmp/hwmon/hwmon0"
+        echo 2 > "$d/pwm1_enable"
+        echo 2000 > "$d/fan1_target"
+    fi
+    echo applesmc > "$d/name"
+    echo 2000 > "$d/fan1_min"
+    echo 6000 > "$d/fan1_max"
+    echo TCXC > "$d/temp1_label"
+    echo 65000 > "$d/temp1_input"
+    echo TG0D > "$d/temp3_label"
+    echo 55000 > "$d/temp3_input"
+    echo BAD > "$d/temp4_label"
+    echo -127000 > "$d/temp4_input"
+    "$tmp/test" "$d" "$abi"
+    rm -rf "$tmp/hwmon/hwmon0"
+done
