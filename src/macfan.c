@@ -27,9 +27,9 @@
 #define LOG_FILE	"/var/log/macfand.log"
 #define CFG_FILE	"/etc/macfand.conf"
 
-int running = 1;
+volatile sig_atomic_t running = 1;
 int lock_fd = -1;
-int reload  = 0;
+volatile sig_atomic_t reload = 0;
 
 
 struct mfdconfig cf;
@@ -38,8 +38,9 @@ struct applesmc *smc;
 
 void init()
 {
-    cf.modelID = malloc(sizeof(char*) *32);
-    smc = calloc(1, sizeof(struct applesmc *));
+    cf.modelID = calloc(32, 1);
+    smc = calloc(1, sizeof(*smc));
+    if (!cf.modelID || !smc) exit(EXIT_FAILURE);
 }
 
 
@@ -130,6 +131,7 @@ int main(int argc, char *argv[])
 
     printf("Loading profile for model: %s\n", cf.modelID);
     cf.profile = read_profile(cf, cf.modelID);
+    if (!cf.profile) return EXIT_FAILURE;
     smc->defaults = cf.profile->defaultcfg;
 
     find_applesmc(smc);
@@ -144,16 +146,24 @@ int main(int argc, char *argv[])
         if (reload)
         {
             printf("Reloading...\n");
-            cf = read_cfg(cf, CFG_FILE);
-            cf.profile = read_profile(cf, cf.modelID);
-
-            scan_sensors(smc, cf);
+            restore_fans(smc);
+            /* Re-exec to reload without stale settings or leaked profiles.
+             * A daemonized process keeps its PID; systemd uses foreground mode. */
+            if (lock_fd != -1) {
+                close(lock_fd);
+                lock_fd = -1;
+                unlink(PID_FILE);
+            }
+            execv("/proc/self/exe", argv);
+            perror("macfand reload");
+            return EXIT_FAILURE;
             reload = 0;
         }
 
         sleep(cf.pollingInterval);
     }
 
+    restore_fans(smc);
     if (lock_fd != -1)
     {
         close(lock_fd);

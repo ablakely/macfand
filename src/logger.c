@@ -44,22 +44,22 @@ void logger(struct applesmc *smc, struct mfdconfig cfg, int fancy, int usef)
             {
                 if (usef == 1)
                 {
-                    printf("\033[u\033[0m\033[1;33mFan %d [%s]: %d RPM / Target Avg: %.0fF\033[u\033[0m\n", j+1, cfg.profile->fandesc[j].desc, smc->fans[j].speed, ctof(sensor_avg));
+                    printf("\033[u\033[0m\033[1;33mFan %d [%s]: %d RPM / Control temp: %.0fF\033[u\033[0m\n", j+1, (cfg.profile->fandesc[j].desc ? cfg.profile->fandesc[j].desc : "Unknown"), smc->fans[j].speed, ctof(sensor_avg));
                 }
                 else
                 {
-                    printf("\033[u\033[0m\033[1;33mFan %d [%s]: %d RPM / Target Avg: %.0fC\033[u\033[0m\n", j+1, cfg.profile->fandesc[j].desc, smc->fans[j].speed, sensor_avg);
+                    printf("\033[u\033[0m\033[1;33mFan %d [%s]: %d RPM / Control temp: %.0fC\033[u\033[0m\n", j+1, (cfg.profile->fandesc[j].desc ? cfg.profile->fandesc[j].desc : "Unknown"), smc->fans[j].speed, sensor_avg);
                 }
             }
             else
             {
                 if (usef == 1)
                 {
-                    printf("Fan %d [%s]: %d RPM / Target Avg: %.0fF\n", j+1, cfg.profile->fandesc[j].desc, smc->fans[j].speed, ctof(sensor_avg));
+                    printf("Fan %d [%s]: %d RPM / Control temp: %.0fF\n", j+1, (cfg.profile->fandesc[j].desc ? cfg.profile->fandesc[j].desc : "Unknown"), smc->fans[j].speed, ctof(sensor_avg));
                 }
                 else
                 {
-                    printf("Fan %d [%s]: %d RPM / Target Avg: %.0fC\n", j+1, cfg.profile->fandesc[j].desc, smc->fans[j].speed, sensor_avg);
+                    printf("Fan %d [%s]: %d RPM / Control temp: %.0fC\n", j+1, (cfg.profile->fandesc[j].desc ? cfg.profile->fandesc[j].desc : "Unknown"), smc->fans[j].speed, sensor_avg);
 
                 }
             }

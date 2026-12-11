@@ -13,9 +13,8 @@ After=sysinit.target
 
 [Service]
 Type=simple
-ExecStart={{PREFIX}}/bin/macfand -d
-ExecReload=/usr/bin/kill -HUP $MAINPID
-PIDFile=/var/run/macfand.pid
+ExecStart={{PREFIX}}/bin/macfand -n -d
+ExecReload=/usr/bin/kill -HUP \$MAINPID
 Restart=on-failure
 RestartSec=1
 

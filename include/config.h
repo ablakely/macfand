@@ -25,7 +25,7 @@
 struct fan_ctrl
 {
     int num;
-    char **sensors;
+    char sensors[MAX_TARGETS][SENSKEY_MAXLEN];
     int floor;
     int ceiling;
     int use_avgctrl;

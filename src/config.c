@@ -32,7 +32,7 @@ struct mfdconfig read_cfg(struct mfdconfig config, char *file)
     config_setting_t *fan_ctrl, *blacklist, *fansensors;
 
     const char *sensor = NULL;
-    const char *base = (const char *)malloc(sizeof(char *) * 1024);
+    const char *base = NULL;
     
     cf = &cfg;
 
@@ -54,14 +54,14 @@ struct mfdconfig read_cfg(struct mfdconfig config, char *file)
 
     if (config_lookup_string(cf, "config.modelID", &base))
     {
-        strlcpy(config.modelID, base, strlen(base)+1);
+        strlcpy(config.modelID, base, 32);
     }
 
     if (config_lookup_string(cf, "config.profileDir", &base))
     {
-        if (base != NULL || strcmp(base, "") > 0)
+        if (base != NULL && *base)
         {
-            strlcpy(config.profileDir, base, strlen(base)+1);
+            strlcpy(config.profileDir, base, sizeof(config.profileDir));
         }
     }
     else
@@ -71,7 +71,7 @@ struct mfdconfig read_cfg(struct mfdconfig config, char *file)
 
     if (config_lookup_int(cf, "config.polling_interval", &intbase))
     {
-        config.pollingInterval = intbase;
+        config.pollingInterval = intbase > 0 ? intbase : 5;
     }
     else
     {
@@ -93,22 +93,23 @@ struct mfdconfig read_cfg(struct mfdconfig config, char *file)
     blacklist = config_lookup(cf, "config.blacklist");
     if (blacklist != NULL)
     {
-        config.blacklist_cnt = config_setting_length(blacklist);
+        config.blacklist_cnt = min(config_setting_length(blacklist), MAX_EXCLUDE);
 
         for (n = 0; n < config.blacklist_cnt; n++)
         {
             sensor = config_setting_get_string_elem(blacklist, n);
-            strlcpy(config.blacklist[n], sensor, SENSKEY_MAXLEN);
+            if (sensor) strlcpy(config.blacklist[n], sensor, SENSKEY_MAXLEN);
         }
     }
 
     fan_ctrl = config_lookup(cf, "config.fan_ctrl");
     if (fan_ctrl != NULL)
     {
-        count    = config_setting_length(fan_ctrl);
+        count = min(config_setting_length(fan_ctrl), MAXFANS);
 
         for (n = 0; n < count; n++)
         {
+            config.fanctrl[n].active = 1;
             config_setting_t *fanc = config_setting_get_elem(fan_ctrl, n);
 
             if (config_setting_lookup_int(fanc, "floor", &intbase))
@@ -132,7 +133,7 @@ struct mfdconfig read_cfg(struct mfdconfig config, char *file)
             fansensors = config_setting_get_member(fanc, "fan_sensors");
             if (fansensors != NULL)
             {
-                config.fanctrl[n].sensor_cnt = config_setting_length(fansensors);
+                config.fanctrl[n].sensor_cnt = min(config_setting_length(fansensors), MAX_TARGETS);
 
                 for (n2 = 0; n2 < config.fanctrl[n].sensor_cnt; n2++)
                 {
@@ -152,12 +153,11 @@ struct mfdconfig read_cfg(struct mfdconfig config, char *file)
 
 struct modelProfile *read_profile(struct mfdconfig inscfg, char *modelID)
 {
-    struct mfdconfig defcfg_, *defcfg;
-    defcfg = malloc(sizeof(struct mfdconfig));
-    defcfg = &defcfg_;
+    struct mfdconfig *defcfg;
 
     struct modelProfile *tmpprofile = calloc(1, sizeof(struct modelProfile));
     tmpprofile->defaultcfg = calloc(1, sizeof(struct mfdconfig));
+    defcfg = tmpprofile->defaultcfg;
 
     int count, n = 0, k, v, n2, x;
 
@@ -183,7 +183,7 @@ struct modelProfile *read_profile(struct mfdconfig inscfg, char *modelID)
     const config_setting_t *fan_ctrl, *blacklist, *fansensors, *minspeed;
     
     int  intbase, boolbase;
-    const char *base = (const char*)malloc(sizeof(char *) * 1024);
+    const char *base = NULL;
     const char *key;
     const char *sensor = NULL;
 
@@ -203,7 +203,7 @@ struct modelProfile *read_profile(struct mfdconfig inscfg, char *modelID)
     setting = config_lookup(&cfg, "profile.sensor_desc");
     if (setting != NULL)
     {
-        count = config_setting_length(setting);
+        count = min(config_setting_length(setting), MAXSENSORS);
         int i;
 
         for (i = 0; i < count; i++)
@@ -217,7 +217,7 @@ struct modelProfile *read_profile(struct mfdconfig inscfg, char *modelID)
 
             if (config_setting_lookup_string(sensor_desc, "value", &base))
             {
-                strlcpy(tmpprofile->sensordesc[i].desc, base, strlen(base)+1);
+                strlcpy(tmpprofile->sensordesc[i].desc, base, 500);
             }
         }
     }
@@ -233,7 +233,7 @@ struct modelProfile *read_profile(struct mfdconfig inscfg, char *modelID)
 
     if (setting != NULL)
     {
-        count = config_setting_length(setting);
+        count = min(config_setting_length(setting), MAXFANS);
         int i;
 
         for (i = 0; i < count; i++)
@@ -248,7 +248,7 @@ struct modelProfile *read_profile(struct mfdconfig inscfg, char *modelID)
             if (config_setting_lookup_string(fan_desc, "value", &base))
             {
                 tmpprofile->fandesc[i].desc = malloc(sizeof(char*)*50);
-                strlcpy(tmpprofile->fandesc[i].desc, base, strlen(base)+1);
+                strlcpy(tmpprofile->fandesc[i].desc, base, sizeof(char*)*50);
             }
         }
     }
@@ -268,31 +268,24 @@ struct modelProfile *read_profile(struct mfdconfig inscfg, char *modelID)
     blacklist = config_lookup(&cfg, "presets.blacklist");
     if (blacklist != NULL)
     {
-        defcfg->blacklist_cnt = config_setting_length(blacklist);
+        defcfg->blacklist_cnt = min(config_setting_length(blacklist), MAX_EXCLUDE);
 
         for (n = 0; n < defcfg->blacklist_cnt; n++)
         {
             sensor = config_setting_get_string_elem(blacklist, n);
-            strlcpy(defcfg->blacklist[n], sensor, SENSKEY_MAXLEN);
+            if (sensor) strlcpy(defcfg->blacklist[n], sensor, SENSKEY_MAXLEN);
         }
     }
 
-    struct fan_ctrl fcp[MAXFANS];
+    struct fan_ctrl fcp[MAXFANS] = {0};
 
-    for (x = 0; x < MAXFANS; x++)
-    {
-        fcp[x].sensors = calloc(MAX_TARGETS, sizeof(char *));
-        for (n = 0; n < MAX_TARGETS; n++)
-        {
-            fcp[x].sensors[n] = calloc(SENSKEY_MAXLEN, sizeof(char));
-        }
-    }
+
 
 
     fan_ctrl = config_lookup(&cfg, "presets.fan_ctrl");
     if (fan_ctrl != NULL)
     {
-        count    = config_setting_length(fan_ctrl);
+        count = min(config_setting_length(fan_ctrl), MAXFANS);
 
         for (n = 0; n < count; n++)
         {
@@ -317,7 +310,7 @@ struct modelProfile *read_profile(struct mfdconfig inscfg, char *modelID)
             fansensors = config_setting_get_member(fanc, "fan_sensors");
             if (fansensors != NULL)
             {
-                fcp[n].sensor_cnt     = config_setting_length(fansensors);
+                fcp[n].sensor_cnt = min(config_setting_length(fansensors), MAX_TARGETS);
 
                 for (n2 = 0; n2 < fcp[n].sensor_cnt; n2++)
                 {

@@ -20,6 +20,7 @@ struct sensor
     char name[50];
     char fname[PATH_MAX];
     float value;
+    bool valid;
 };
 
 struct fan
@@ -28,6 +29,9 @@ struct fan
     char out_path[PATH_MAX];
     char manual_path[PATH_MAX];
     int  speed;
+    int min_rpm, max_rpm;
+    int auto_mode;
+    bool manual_owned;
     float sensor_avg;
 };
 
@@ -37,6 +41,7 @@ struct applesmc
     int    sensor_cnt;
     int    fan_cnt;
     float  temp_avg;
+    float  temp_max;
     int    active_sensors;
     
     struct sensor *sensors;
