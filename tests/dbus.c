@@ -476,6 +476,23 @@ int main(void)
     assert(atomic_load(&polkit_calls) > prior_policy_calls);
     nanosleep(&(struct timespec){.tv_nsec=400000000}, NULL);
     atomic_store(&polkit_delay_us, 0);
+    int prior_reload_signal = reload_signal_seen;
+    atomic_store(&polkit_delay_us, 100000);
+    prior_policy_calls = atomic_load(&polkit_calls);
+    assert(sd_bus_open_system(&abandoned) >= 0);
+    assert(sd_bus_message_new_method_call(abandoned, &request, "org.maccontrol.Macfand1",
+        "/org/maccontrol/Macfand1", "org.maccontrol.Macfand1", "RequestReload") >= 0);
+    assert(sd_bus_call_async(abandoned, NULL, request, NULL, NULL, 30ULL * 1000000ULL) >= 0);
+    assert(sd_bus_flush(abandoned) >= 0);
+    sd_bus_message_unref(request);
+    sd_bus_close(abandoned);
+    sd_bus_unref(abandoned);
+    for (int i = 0; i < 100 && atomic_load(&polkit_calls) == prior_policy_calls; i++)
+        nanosleep(&(struct timespec){.tv_nsec=10000000}, NULL);
+    assert(atomic_load(&polkit_calls) > prior_policy_calls);
+    nanosleep(&(struct timespec){.tv_nsec=400000000}, NULL);
+    atomic_store(&polkit_delay_us, 0);
+    assert(reload_signal_seen == prior_reload_signal);
     assert(sd_bus_call_method(client, "org.maccontrol.Macfand1", "/org/maccontrol/Macfand1",
         "org.maccontrol.Macfand1", "GetStatus", NULL, &reply, "") >= 0);
     assert(sd_bus_message_read(reply, "s", &status) > 0);
