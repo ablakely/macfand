@@ -133,6 +133,21 @@ int main(int argc, char **argv)
     assert(scan_sensors(&smc, cfg) == 0);
     read_sensors(&smc, cfg);
     assert(smc.sensor_cnt == 3 && fabsf(smc.fans[0].sensor_avg - 65) < .01f);
+    struct sensor *cpu_sensor = NULL;
+    for (int i = 0; i < smc.sensor_cnt; i++)
+        if (!strcmp(smc.sensors[i].key, "TCXC")) cpu_sensor = &smc.sensors[i];
+    assert(cpu_sensor && cpu_sensor->valid && cpu_sensor->value == 65.0f);
+    uint64_t last_good_cpu_sample = cpu_sensor->last_valid_usec;
+    put(argv[1], "temp1_input", "120001\n");
+    read_sensors(&smc, cfg);
+    assert(!cpu_sensor->valid && isnan(cpu_sensor->value));
+    assert(cpu_sensor->last_valid_usec == last_good_cpu_sample);
+    assert(isnan(smc.fans[0].sensor_avg)); /* implausible required observation fails hot */
+    calc_fan(&smc, cfg);
+    assert(smc.emergency && smc.fans[0].speed == smc.fans[0].max_rpm);
+    put(argv[1], "temp1_input", "65000\n");
+    read_sensors(&smc, cfg);
+    assert(cpu_sensor->valid && fabsf(cpu_sensor->value - 65.0f) < .01f);
     calc_fan(&smc, cfg);
     assert(!smc.emergency);
     struct sensor *gpu_sensor = NULL;
