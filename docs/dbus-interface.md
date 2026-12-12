@@ -14,7 +14,7 @@ The interface is additive within an API major version. A future incompatible met
 | Method | Input | Output | Access |
 |---|---|---|---|
 | `GetVersion` | none | `ss`: daemon version, API version | unprivileged |
-| `GetStatus` | none | `s`: JSON object containing fan count, sensor count, active sensor count, and maximum temperature in Celsius or `null` | unprivileged |
+| `GetStatus` | none | `s`: JSON object containing fan count, sensor count, active sensor count, maximum temperature in Celsius or `null`, and current emergency state | unprivileged |
 | `GetCapabilities` | none | `as`: supported capability identifiers | unprivileged |
 | `GetFans` | none | `a(iiiiibb)`: fan ID, requested target, observed RPM, hardware minimum, hardware maximum, observed-RPM-valid, daemon-owns-manual-control | unprivileged |
 | `GetSensors` | none | `a(isdbt)`: sparse hwmon sensor ID, sensor key, latest Celsius value, reading-valid, monotonic age in microseconds (`UINT64_MAX` when no valid sample exists) | unprivileged |

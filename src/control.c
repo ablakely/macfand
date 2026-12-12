@@ -56,6 +56,7 @@ void adjust(struct applesmc *smc, struct mfdconfig cfg)
 
 void calc_fan(struct applesmc *smc, struct mfdconfig cfg)
 {
+    smc->emergency = !isfinite(smc->temp_max) || smc->temp_max >= 90;
     for (int i = 0; i < smc->fan_cnt; i++) {
         struct fan *f = &smc->fans[i];
         const struct fan_ctrl *c = &cfg.fanctrl[i], *p = &cfg.profile->fanctrl[i];
@@ -71,6 +72,7 @@ void calc_fan(struct applesmc *smc, struct mfdconfig cfg)
         float temp = use_avg ? smc->temp_avg : f->sensor_avg;
         int emergency = !isfinite(temp) || !isfinite(smc->temp_max) || smc->temp_max >= 90;
         if (emergency || floor >= ceil || lo > hi) {
+            smc->emergency = true;
             f->speed = f->max_rpm;
             continue;
         }

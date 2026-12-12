@@ -23,8 +23,9 @@ static int method_status(sd_bus_message *m, void *userdata, sd_bus_error *ret_er
     if (smc->active_sensors) snprintf(temp, sizeof(temp), "%.2f", smc->temp_max);
     else snprintf(temp, sizeof(temp), "null");
     int n = snprintf(json, sizeof(json),
-        "{\"fan_count\":%d,\"sensor_count\":%d,\"active_sensors\":%d,\"temperature_max_c\":%s}",
-        smc->fan_cnt, smc->sensor_cnt, smc->active_sensors, temp);
+        "{\"fan_count\":%d,\"sensor_count\":%d,\"active_sensors\":%d,\"temperature_max_c\":%s,\"emergency\":%s}",
+        smc->fan_cnt, smc->sensor_cnt, smc->active_sensors, temp,
+        smc->emergency ? "true" : "false");
     if (n < 0 || (size_t)n >= sizeof(json)) return sd_bus_reply_method_errorf(m, "org.maccontrol.Macfand1.Error.Internal", "status formatting failed");
     return sd_bus_reply_method_return(m, "s", json);
 }

@@ -20,6 +20,8 @@ Optional dependency verification: `make clean && make WITH_DBUS=0` succeeds with
 
 Read-only API expanded with typed `GetCapabilities`, `GetFans` and `GetSensors` methods. Fan data separates requested target from observed RPM and includes validity and manual-ownership booleans. Typed arrays were checked against signatures in the private-bus integration test. Sensor freshness timestamps and daemon-level bus-restart tests remain open.
 
+`GetStatus` now includes an emergency-state boolean. The control calculation sets it for critical temperature, missing/invalid control observations, or invalid fan curve bounds; it clears on a subsequent normal calculation. Fixture tests assert normal and emergency states, and private D-Bus tests verify status field presence.
+
 Sensor reads now retain a monotonic timestamp for the last valid sample. `GetSensors` reports that sample age in microseconds, with `UINT64_MAX` plus `valid=false` before any valid observation. Private-bus tests check both valid age and unavailable sentinel. Timestamp-based stale-policy thresholds still need configuration and safety review.
 
 Advanced thermal policy work: optional `rampdown_deadband` and `rampdown_step` config keys now smooth target decreases using the last successfully written target. Rampup remains immediate, emergency/unavailable-sensor max cooling bypasses both limits, and targets remain clamped to observed hardware bounds. Synthetic fixtures cover deadband, step limiting, rampup and critical override.

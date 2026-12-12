@@ -50,6 +50,7 @@ struct applesmc
     float  temp_avg;
     float  temp_max;
     int    active_sensors;
+    bool   emergency;
     
     struct sensor *sensors;
     struct fan *fans;

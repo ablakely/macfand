@@ -58,6 +58,7 @@ int main(void)
     const char *status;
     assert(sd_bus_message_read(reply, "s", &status) > 0);
     assert(strstr(status, "\"fan_count\":2"));
+    assert(strstr(status, "\"emergency\":false"));
     sd_bus_message_unref(reply); reply = NULL;
 
     const char *methods[] = {"GetCapabilities", "GetFans", "GetSensors"};

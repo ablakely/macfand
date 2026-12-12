@@ -55,6 +55,7 @@ int main(int argc, char **argv)
     assert(fabsf(smc.fans[0].sensor_avg - 65) < .01);
     calc_fan(&smc, cfg);
     assert(smc.fans[0].speed == 4000);
+    assert(!smc.emergency);
     set_fan(&smc, cfg);
     assert(get(smc.fans[0].manual_path) == 1);
     assert(get(smc.fans[0].out_path) == 4000);
@@ -62,10 +63,12 @@ int main(int argc, char **argv)
     read_sensors(&smc, cfg);
     calc_fan(&smc, cfg);
     assert(smc.fans[0].speed == 6000);
+    assert(smc.emergency);
     put(argv[1], "temp3_input", "-127000\n");
     read_sensors(&smc, cfg);
     calc_fan(&smc, cfg);
     assert(smc.fans[0].speed == 6000); /* missing required GPU sensor */
+    assert(smc.emergency);
     put(argv[1], "temp3_input", "not-a-number\n");
     read_sensors(&smc, cfg);
     calc_fan(&smc, cfg);
