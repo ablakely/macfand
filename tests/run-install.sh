@@ -24,6 +24,12 @@ grep -q '^Type=simple$' "$root/usr/lib/systemd/system/macfand.service"
 grep -q '^ExecReload=/usr/bin/kill -HUP \$MAINPID$' "$root/usr/lib/systemd/system/macfand.service"
 grep -q '^Restart=on-failure$' "$root/usr/lib/systemd/system/macfand.service"
 grep -q '^RestartPreventExitStatus=75$' "$root/usr/lib/systemd/system/macfand.service"
+grep -q '^NoNewPrivileges=yes$' "$root/usr/lib/systemd/system/macfand.service"
+grep -q '^ProtectSystem=full$' "$root/usr/lib/systemd/system/macfand.service"
+grep -q '^ProtectHome=read-only$' "$root/usr/lib/systemd/system/macfand.service"
+grep -q '^PrivateTmp=yes$' "$root/usr/lib/systemd/system/macfand.service"
+grep -q '^RestrictSUIDSGID=yes$' "$root/usr/lib/systemd/system/macfand.service"
+grep -q '^UMask=0077$' "$root/usr/lib/systemd/system/macfand.service"
 if command -v systemd-analyze >/dev/null 2>&1; then
     install -Dm755 /usr/bin/kill "$root/usr/bin/kill"
     systemd-analyze verify --man=no --root="$root" \
