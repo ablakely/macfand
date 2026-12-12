@@ -6,6 +6,7 @@
 #include <errno.h>
 #include <sys/stat.h>
 #include <sys/types.h>
+#include <time.h>
 #include <unistd.h>
 #include "applesmc.h"
 #include "control.h"
@@ -15,8 +16,19 @@ static int inject_eintr_write;
 static int inject_eintr_read;
 static int inject_short_read;
 static int inject_read_error;
+static int inject_clock_error;
 ssize_t __real_write(int fd, const void *buffer, size_t length);
 ssize_t __real_read(int fd, void *buffer, size_t length);
+int __real_clock_gettime(clockid_t clock_id, struct timespec *time);
+int __wrap_clock_gettime(clockid_t clock_id, struct timespec *time)
+{
+    if (inject_clock_error && clock_id == CLOCK_MONOTONIC) {
+        inject_clock_error = 0;
+        errno = EIO;
+        return -1;
+    }
+    return __real_clock_gettime(clock_id, time);
+}
 ssize_t __wrap_read(int fd, void *buffer, size_t length)
 {
     if (inject_eintr_read) {
@@ -114,6 +126,13 @@ int main(int argc, char **argv)
     assert(smc.fans[0].actual_valid && smc.fans[0].actual_rpm == 2000);
     uint64_t last_good_rpm_sample = smc.fans[0].actual_last_valid_usec;
     assert(last_good_rpm_sample > 0);
+    uint64_t last_good_sensor_sample = smc.sensors[0].last_valid_usec;
+    inject_clock_error = 1;
+    read_sensors(&smc, cfg);
+    assert(!inject_clock_error && smc.sensors[0].valid && smc.fans[0].actual_valid);
+    assert(smc.sensors[0].last_valid_usec == last_good_sensor_sample);
+    assert(smc.fans[0].actual_last_valid_usec == last_good_rpm_sample);
+    /* A failed monotonic clock read must not erase the last timestamped sample. */
     put(argv[1], "fan1_input", "7000\n");
     read_sensors(&smc, cfg);
     assert(!smc.fans[0].actual_valid && smc.fans[0].actual_rpm == 7000);
@@ -196,6 +215,20 @@ int main(int argc, char **argv)
     calc_fan(&smc, cfg);
     assert(smc.fans[0].speed == 4000);
     assert(smc.fans[1].speed == 1667);
+    /* A stale/unavailable observation is isolated to the fan group that uses
+     * it; its prior timestamp is retained and that fan alone takes max cooling. */
+    uint64_t independent_gpu_sample = gpu_sensor->last_valid_usec;
+    put(argv[1], "temp3_input", "-127000\n");
+    read_sensors(&smc, cfg);
+    assert(gpu_sensor && !gpu_sensor->valid && gpu_sensor->last_valid_usec == independent_gpu_sample);
+    assert(smc.fans[0].sensor_key_valid[0] && fabsf(smc.fans[0].sensor_avg - 65) < .01f);
+    assert(!smc.fans[1].sensor_key_valid[0] && isnan(smc.fans[1].sensor_avg));
+    calc_fan(&smc, cfg);
+    assert(smc.fans[0].speed == 4000 && smc.fans[1].speed == 5000 && smc.emergency);
+    put(argv[1], "temp3_input", "55000\n");
+    read_sensors(&smc, cfg);
+    calc_fan(&smc, cfg);
+    assert(smc.fans[0].speed == 4000 && smc.fans[1].speed == 1667 && !smc.emergency);
     smc.fan_cnt = 1;
     profile.fanctrl[0].sensor_cnt = 2;
     strcpy(profile.fanctrl[0].sensors[0], "TCXC");

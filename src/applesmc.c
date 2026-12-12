@@ -275,8 +275,9 @@ int scan_sensors(struct applesmc *smc, struct mfdconfig cfg)
 void read_sensors(struct applesmc *smc, struct mfdconfig cfg)
 {
     struct timespec now;
-    if (clock_gettime(CLOCK_MONOTONIC, &now) < 0) now = (struct timespec){0};
-    uint64_t sample_usec = (uint64_t)now.tv_sec * 1000000U + (uint64_t)now.tv_nsec / 1000U;
+    int timestamp_valid = clock_gettime(CLOCK_MONOTONIC, &now) == 0;
+    uint64_t sample_usec = timestamp_valid
+        ? (uint64_t)now.tv_sec * 1000000U + (uint64_t)now.tv_nsec / 1000U : 0;
     float sum = 0;
     smc->active_sensors = 0;
     smc->temp_max = NAN;
@@ -286,7 +287,7 @@ void read_sensors(struct applesmc *smc, struct mfdconfig cfg)
         s->valid = !s->blacklisted && read_int(s->fname, &raw) && raw > 0 && raw <= 120000;
         s->value = s->valid ? raw / 1000.0f : NAN;
         if (!s->valid) continue;
-        s->last_valid_usec = sample_usec;
+        if (timestamp_valid) s->last_valid_usec = sample_usec;
         sum += s->value;
         smc->active_sensors++;
         if (!isfinite(smc->temp_max) || s->value > smc->temp_max)
@@ -297,7 +298,7 @@ void read_sensors(struct applesmc *smc, struct mfdconfig cfg)
         struct fan *fan = &smc->fans[i];
         fan->actual_valid = read_int(fan->input_path, &fan->actual_rpm) &&
             fan->actual_rpm >= 0 && fan->actual_rpm <= fan->max_rpm;
-        if (fan->actual_valid) fan->actual_last_valid_usec = sample_usec;
+        if (fan->actual_valid && timestamp_valid) fan->actual_last_valid_usec = sample_usec;
     }
     for (int i = 0; i < smc->fan_cnt; i++) {
         const struct fan_ctrl *c = cfg.fanctrl[i].active &&
