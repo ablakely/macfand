@@ -189,6 +189,10 @@ int main(void)
     char fan_mode_path[PATH_MAX], fan_mode_failure[PATH_MAX];
     snprintf(fan_mode_path, sizeof(fan_mode_path), "%s/pwm1_enable", fixture_dir);
     snprintf(fan_mode_failure, sizeof(fan_mode_failure), "%s/unwritable", fixture_dir);
+    char device_name_path[PATH_MAX];
+    snprintf(device_name_path, sizeof(device_name_path), "%s/name", fixture_dir);
+    FILE *device_name_file = fopen(device_name_path, "w");
+    assert(device_name_file && fputs("applesmc\n", device_name_file) >= 0 && fclose(device_name_file) == 0);
     FILE *fan_mode_file = fopen(fan_mode_path, "w");
     assert(fan_mode_file && fputs("1\n", fan_mode_file) >= 0 && fclose(fan_mode_file) == 0);
     struct fan fans[2] = {{.id=1,.speed=2100,.actual_rpm=2000,.min_rpm=1000,.max_rpm=6000,.actual_valid=true,.actual_last_valid_usec=1,.manual_owned=false},
@@ -204,6 +208,7 @@ int main(void)
                             .emergency_temp=90,
                             .detected_model_id="MacBookPro11,5", .profile_model_id="macbookpro11,5",
                             .fans=fans, .sensors=sensors };
+    strlcpy(smc.path, fixture_dir, sizeof(smc.path));
     smc.history_count = smc.history_next = 2;
     smc.history_capacity = THERMAL_HISTORY_CAPACITY;
     smc.history[0] = (struct thermal_sample){.timestamp_usec=10,.temperature_max=55.0f,.valid=true};
@@ -676,6 +681,7 @@ int main(void)
     pthread_join(thread, NULL);
     sd_bus_unref(service);
     assert(unlink(fan_mode_path) == 0);
+    assert(unlink(device_name_path) == 0);
     assert(rmdir(fixture_dir) == 0);
     return 0;
 }

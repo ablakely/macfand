@@ -75,7 +75,8 @@ enum macfand_control_fault_reason
     MACFAND_FAULT_MODE_UNEXPECTED,
     MACFAND_FAULT_MODE_WRITE,
     MACFAND_FAULT_TARGET_WRITE,
-    MACFAND_FAULT_RESTORE_WRITE
+    MACFAND_FAULT_RESTORE_WRITE,
+    MACFAND_FAULT_DEVICE_IDENTITY
 };
 
 struct applesmc
@@ -105,6 +106,7 @@ struct applesmc
 };
 
 int countFans(char *basePath);
+int applesmc_path_valid(const struct applesmc *smc);
 int detect_apple_model(char *model_id, size_t model_id_size);
 int find_applesmc(struct applesmc *smc);
 int scan_sensors(struct applesmc *smc, struct mfdconfig cfg);

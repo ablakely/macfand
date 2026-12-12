@@ -441,6 +441,25 @@ int main(int argc, char **argv)
     unsigned newest = (smc.history_next + THERMAL_HISTORY_CAPACITY - 1) % THERMAL_HISTORY_CAPACITY;
     assert(smc.history[oldest].timestamp_usec > 0);
     assert(smc.history[oldest].timestamp_usec <= smc.history[newest].timestamp_usec);
+
+    /* A recycled hwmonN directory must never redirect cached control paths
+     * to a different driver's attributes after device renumbering. */
+    char old_device[PATH_MAX];
+    assert(snprintf(old_device, sizeof(old_device), "%s-old", argv[1]) < (int)sizeof(old_device));
+    assert(rename(argv[1], old_device) == 0);
+    assert(mkdir(argv[1], 0700) == 0);
+    put(argv[1], "name", "other-hwmon\n");
+    put(argv[1], modern ? "pwm1_enable" : "fan1_manual", modern ? "2\n" : "0\n");
+    put(argv[1], modern ? "fan1_target" : "fan1_output", "2222\n");
+    smc.fan_cnt = 1;
+    smc.fans[0].manual_owned = true;
+    assert(restore_fans(&smc) < 0);
+    assert(smc.fans[0].manual_owned);
+    assert(smc.control_fault_reason == MACFAND_FAULT_DEVICE_IDENTITY);
+    assert(set_fan(&smc, cfg) < 0);
+    assert(smc.control_fault_reason == MACFAND_FAULT_DEVICE_IDENTITY);
+    assert(get(smc.fans[0].manual_path) == (modern ? 2 : 0));
+    assert(get(smc.fans[0].out_path) == 2222);
     free(smc.fans);
     free(smc.sensors);
     puts("PASS");

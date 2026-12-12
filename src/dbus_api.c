@@ -67,6 +67,7 @@ static const char *fault_reason_name(enum macfand_control_fault_reason reason)
     case MACFAND_FAULT_MODE_WRITE: return "mode-write";
     case MACFAND_FAULT_TARGET_WRITE: return "target-write";
     case MACFAND_FAULT_RESTORE_WRITE: return "firmware-restore";
+    case MACFAND_FAULT_DEVICE_IDENTITY: return "device-identity";
     default: return "unknown";
     }
 }

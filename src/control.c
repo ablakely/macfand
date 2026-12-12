@@ -64,6 +64,13 @@ int restore_fans(struct applesmc *smc)
     for (int i = 0; i < smc->fan_cnt; i++) {
         struct fan *f = &smc->fans[i];
         if (!f->manual_owned) continue;
+        if (!applesmc_path_valid(smc)) {
+            fprintf(stderr, "Fan %d control device identity changed; refusing firmware-mode write\n", f->id);
+            smc->control_fault_reason = MACFAND_FAULT_DEVICE_IDENTITY;
+            smc->control_fault_fan_id = f->id;
+            failed = 1;
+            continue;
+        }
         if (write_int(f->manual_path, f->auto_mode)) f->manual_owned = false;
         else {
             fprintf(stderr, "Fan %d remains marked manually owned; firmware mode restore failed\n", f->id);
@@ -182,6 +189,12 @@ int set_fan(struct applesmc *smc, struct mfdconfig cfg)
     smc->control_fault_fan_id = 0;
     for (int i = 0; i < smc->fan_cnt; i++) {
         struct fan *f = &smc->fans[i];
+        if (!applesmc_path_valid(smc)) {
+            smc->control_fault_reason = MACFAND_FAULT_DEVICE_IDENTITY;
+            smc->control_fault_fan_id = f->id;
+            fprintf(stderr, "Fan %d control device identity changed; refusing fan writes\n", f->id);
+            goto fail;
+        }
         if (!f->manual_owned) {
             int mode;
             if (!read_mode(f->manual_path, &mode)) {

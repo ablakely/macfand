@@ -85,6 +85,11 @@ static int smc_name(const char *base)
     return strcmp(name, APPLESMC_ID) == 0;
 }
 
+int applesmc_path_valid(const struct applesmc *smc)
+{
+    return smc && smc->path[0] && smc_name(smc->path);
+}
+
 int countFans(char *basePath)
 {
     int count = 0;
