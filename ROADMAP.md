@@ -2,43 +2,21 @@
 
 ## Current checkpoint
 
-Branch: `dev-applesmc-hwmon-safety`, checkpoint `91c5c23` pushed. Foreground single-instance ownership and D-Bus deadline stress qualification are now in progress; `master` is unchanged.
+Branch: `dev-applesmc-hwmon-safety`; local changes after pushed checkpoint `25e9648` are under qualification for the next commit. `master` is unchanged.
 
-Candidate now has synthetic qualification only. It has not been activated against physical fans. The active physical cooling service remains mbpfan. No kernel or production hardware state has been modified.
+**Safety boundary:** qualification is synthetic only. `mbpfan` remains the physical fan controller. Macfand has not been started against real fan sysfs, no kernel/firmware/boot state was changed, and Radeon power was not touched.
 
-Latest verification: clean default build warning-free; optional `WITH_DBUS=0` build succeeds; `-fanalyzer` build reports no findings. `tests/run-hwmon.sh`, `tests/run-profile.sh`, `tests/run-dbus.sh`, and `tests/run-daemon-bus.sh` pass. Hwmon fixtures cover legacy/modern control, unrelated competing hwmon chip discovery, invalid/malformed temperature, disappearance, failed target write after manual acquisition, restoration, bounds, emergency behavior, and rampdown policy. Profile tests cover malformed top-level config, missing/malformed/empty/unsupported profiles, path traversal, long paths/strings, list caps, and MacPro5,1. Sanitizer suites pass with `ASAN_OPTIONS=detect_leaks=0`; LeakSanitizer faults in this environment. Private bus tests cover API signatures, duplicate ownership, unknown method, serial and concurrent clients, client disconnect, and service reconnect. End-to-end synthetic daemon test restarts its private bus and confirms daemon re-registration and automatic mode restoration.
+**Builds:** clean D-Bus-enabled `make` and optional `make WITH_DBUS=0` both pass warning-free. GCC `-fanalyzer` passes on control and D-Bus sources. Profile, hwmon, discovery, private D-Bus, and daemon/bus integration tests pass normally and under ASan/UBSan (`ASAN_OPTIONS=detect_leaks=0`); LeakSanitizer is disabled because it faults in this host environment. `cppcheck`, `clang`, and `scan-build` are not installed.
 
-Latest local rerun after discovery API changes: clean D-Bus-enabled and `WITH_DBUS=0` builds pass; profile, legacy/modern hwmon and discovery failure fixtures pass; discovery/profile/hwmon sanitizer runs pass with leak detection disabled; `run-dbus.sh` and `run-daemon-bus.sh` pass with private-socket permission. GCC `-fanalyzer` reports no findings in `applesmc.c` and `macfan.c`. Discovery failures now return to the caller with allocations cleared, and sensor enumeration returns an error instead of calling `exit()`; main performs cleanup on either failure. New fixtures cover contradictory fan bounds, sparse fan IDs, missing writable controls, and no usable temperature sensors. Physical control remains untested and inactive; mbpfan remains the active physical controller.
+**Profile/config coverage:** missing, malformed, empty and unsupported profiles; path traversal; long paths/strings; oversized fan/sensor lists; invalid top-level config; and MacPro5,1 profile behavior. Failure paths return errors and clean profile/discovery allocations.
 
-Control failure handling now returns an error instead of calling `exit()` inside `set_fan`; the main loop stops promptly and uses orderly cleanup/restoration. The failed-target-write fixture verifies automatic mode restoration without forking or terminating the test process. D-Bus integration now exercises the production bounded-dispatch helper under four concurrent clients (4,000 requests), 2,000 serial requests, malformed arguments, unknown methods, service reconnect, and private bus restart. Both private-bus suites pass. Physical fan controls were not accessed; mbpfan remains active.
+**Hardware fixtures:** legacy `fanN_output`/`fanN_manual` and modern `fanN_target`/`pwmN_enable`; unrelated hwmon candidate; sparse sensor indices; invalid and disappearing sensors; invalid curves and limits; emergency max target; rampdown deadband/step; target open/write failure (`/dev/full`); multiple-fan partial acquisition; restoration failure; already-manual discovery; external mode change; and no usable sensors. Failed restoration is reported and ownership remains marked. Fixtures do not emulate all kernel-specific sysfs errors.
 
-Latest synthetic failure injection now covers two fans and partial acquisition: when a later fan's mode control fails, earlier acquired fans are restored. `restore_fans` returns an error and preserves manual ownership when restoration fails; logs identify the fan and explicitly report incomplete firmware restoration. Legacy and modern fixture tests pass normally and under ASan/UBSan. This confirms that process-level rollback can be attempted and reported, not that it can recover hardware when the kernel/device rejects the restore write.
+**D-Bus:** version/status/capabilities/fan/sensor/profile methods are exercised over a private bus. Tests cover signatures, malformed/unknown calls, duplicate name/process ownership, concurrent and serial traffic, PolicyKit allow/deny, unsupported profiles, caller disconnect during delayed authorization, bus absent at startup, bus restart/re-registration, and shutdown restoration. Four clients issue 8,000 calls while the synthetic target reaches its validated maximum within a 3-second fixture bound. This is evidence for the tested case, not a worst-case latency guarantee. Authorization uses an asynchronous 30-second Polkit call, a five-second-bounded caller check, and a cap of eight pending requests; the action policy is installed only by the D-Bus build. No desktop Polkit agent flow was exercised.
 
-Additional hwmon failure injection points the synthetic target at `/dev/full`, proving that a target write error after manual acquisition restores automatic mode in both legacy and modern fixtures. The end-to-end private-bus daemon test now runs four clients issuing 8,000 status calls while a temperature change requires emergency-target recalculation; target changes to the validated synthetic maximum within a three-second test bound. This verifies deadline progress under the tested load, not a general worst-case latency guarantee. Foreground mode now holds the same advisory PID lock as daemon mode; the synthetic daemon test confirms duplicate foreground startup is rejected. Physical controls were not touched.
+**Packaging:** PKGBUILD syntax, policy XML parsing, default/no-D-Bus staged `/usr` installs and uninstall were checked under temporary DESTDIR. No host package files were installed. Profile path is `/usr/share/macfand/machines`; config backup behavior is preserved.
 
-Profile regression suite now also verifies malformed top-level configuration exits with failure, both normally and under ASan/UBSan.
-
-Hwmon fixture now places an unrelated fan-capable chip before applesmc in class enumeration; both legacy and modern discovery tests still select the applesmc device by its `name`, under normal and ASan/UBSan runs.
-
-Thermal fixture assertions additionally verify inverted threshold and contradictory RPM policy fail hot, critical override reaches the actual validated fixture maximum, and requests exceeding observed hardware min/max stay clamped. `cppcheck`, `clang`, and `scan-build` are not installed on this host.
-
-Packaging follow-up: unified the profile location at `/usr/share/macfand/machines`, declared `libsystemd` for the default D-Bus-enabled AUR build, added `backup=('etc/macfand.conf')`, fixed staged `/etc` and systemd directory creation, and repaired uninstall paths. `make install` and `make uninstall` passed under a temporary DESTDIR with `/usr` prefix; no files were installed into the host.
-
-Optional dependency verification: `make clean && make WITH_DBUS=0` succeeds without libsystemd linkage, followed by the default D-Bus-enabled clean build. Private-bus tests cover concurrent clients, client disconnect/reconnect, duplicate name, unknown method, serial traffic, and synthetic main-daemon recovery after bus restart. Deadline behavior is structurally bounded and must still be measured under sustained traffic.
-
-Read-only API includes typed `GetCapabilities`, `GetFans` and `GetSensors` methods. Fan data separates requested target from observed RPM and includes validity and manual-ownership booleans. Sensor data includes monotonic last-valid age, and `GetStatus` includes emergency state. These methods are tested against private-bus signatures and response contents.
-
-`GetStatus` now includes an emergency-state boolean. The control calculation sets it for critical temperature, missing/invalid control observations, or invalid fan curve bounds; it clears on a subsequent normal calculation. Fixture tests assert normal and emergency states, and private D-Bus tests verify status field presence.
-
-Sensor reads now retain a monotonic timestamp for the last valid sample. `GetSensors` reports that sample age in microseconds, with `UINT64_MAX` plus `valid=false` before any valid observation. Private-bus tests check both valid age and unavailable sentinel. Timestamp-based stale-policy thresholds still need configuration and safety review.
-
-Advanced thermal policy work: optional `rampdown_deadband` and `rampdown_step` config keys now smooth target decreases using the last successfully written target. Rampup remains immediate, emergency/unavailable-sensor max cooling bypasses both limits, and targets remain clamped to observed hardware bounds. Synthetic fixtures cover deadband, step limiting, rampup and critical override.
-
-Private D-Bus service test now closes its service connection, reopens/registers the name, and confirms a fresh client call. This exercises API teardown and reacquisition; restarting the actual bus daemon while the macfand main loop is running remains pending.
-
-End-to-end `tests/run-daemon-bus.sh` now builds a test daemon with temporary config and synthetic hwmon files, restarts a private bus, confirms bounded retry/re-registration, terminates the daemon, and verifies the fixture's `pwm1_enable` returned to automatic mode. Test passed with sandbox escalation for local sockets. Physical hardware and the system bus were not used.
-
-GCC `-fanalyzer` clean-build completed without findings. Profile model IDs now reject path separators and unexpected characters before path construction; traversal regression coverage passes. D-Bus processing yields for up to 1 ms after exhausting a 32-message batch to prevent a busy client from causing a tight dispatch loop; thermal deadline remains independently checked by the main loop.
+**Remaining qualification limits:** physical fan bounds/thermal response, actual Polkit desktop authorization, authorization timeout and eight-request saturation, precise control-loop jitter across repeated periods, complete sysfs permission/error emulation, and SIGKILL/power-loss restoration cannot be qualified by current fixtures. The physical procedure remains separately authorized work.
 
 ## Issue review
 
@@ -67,7 +45,7 @@ Multiple sensor groups, independent fans, freshness/plausibility, interpolation,
 
 ## Phase 3: macfand D-Bus
 
-Operational read-only API: `org.maccontrol.Macfand1` at `/org/maccontrol/Macfand1`; version/status, capabilities, fan and sensor methods. The daemon remains sole fan writer. The private bus suite validates signatures, duplicate ownership, unknown methods, serial/concurrent clients and service reconnect; the synthetic daemon test exercises bus restart/re-registration. Mutations and Polkit authorization remain unimplemented; thermal deadlines are independently scheduled and dispatch is bounded, but measured stress latency is still outstanding.
+Operational API: `org.maccontrol.Macfand1` at `/org/maccontrol/Macfand1`; version/status, capabilities, fan/sensor observations, profile discovery and validated profile selection. The daemon remains sole fan writer. The private suite validates signatures, duplicate ownership, malformed/unknown methods, allow/deny, caller disconnection, serial/concurrent traffic and service reconnect. The synthetic daemon qualifies bus unavailable at startup, recovery/restart, duplicate process ownership, and target progress under 8,000 calls. D-Bus dispatch is bounded; three-second target-progress bound is fixture-specific, not a worst-case guarantee. Polkit action XML is installed with the D-Bus build; no policy agent or physical authorization flow was exercised.
 
 ## Phase 4: MacControl integration
 
@@ -102,9 +80,10 @@ Preserve `macfand-git`; audit PKGBUILD backup behavior, standard `/usr` paths, s
 
 ## Next tasks
 
-1. Add deterministic permission/error injection for sensor reads and control writes, including short writes and disappearance; current synthetic fixtures inject open failures through directory substitution but do not emulate every sysfs errno.
+1. Add deterministic permission/error injection for sensor reads and control writes, including short writes and disappearance; current synthetic fixtures exercise `/dev/full`, directory substitution, manual mode changes, and missing sensors but do not emulate every sysfs errno.
 2. Add sensor age thresholds and verify stale samples fail hot using synthetic monotonic-clock fixtures.
 3. Instrument precise control-deadline jitter during sustained D-Bus traffic and extend the test to repeated deadline periods; current test verifies target progress under its bounded load only.
-4. Implement bounded asynchronous Polkit authorization for validated profile selection; no arbitrary fan targets or sysfs writes.
-5. Implement capability-aware named thermal policies and explicit hysteresis, preserving immediate emergency override.
-6. Continue lifecycle/concurrency audit, then package/policy qualification and remaining MacControl contracts.
+4. Extend synthetic policy tests to exercise the eight-request cap and authorization-service timeout/restart.
+5. Add configured sensor freshness timeout policy and tests only if it improves on the current conservative immediate maximum response to invalid/missing sensors.
+6. Implement additional named thermal policies only after validating profile schema, sensor requirements, hardware bounds, hysteresis, and immediate emergency override behavior.
+7. Continue lifecycle/concurrency audit, then package/policy qualification and remaining MacControl contracts.

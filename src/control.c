@@ -24,6 +24,24 @@
 
 
 #include <errno.h>
+#include <ctype.h>
+
+static int read_mode(const char *path, int *mode)
+{
+    FILE *fp = fopen(path, "r");
+    char value[32], *end;
+    if (!fp) return 0;
+    int ok = fgets(value, sizeof(value), fp) != NULL;
+    fclose(fp);
+    if (!ok) return 0;
+    errno = 0;
+    long parsed = strtol(value, &end, 10);
+    if (errno || end == value || parsed < INT_MIN || parsed > INT_MAX) return 0;
+    while (isspace((unsigned char)*end)) end++;
+    if (*end) return 0;
+    *mode = (int)parsed;
+    return 1;
+}
 
 static int write_int(const char *path, int value)
 {
@@ -57,6 +75,7 @@ int adjust(struct applesmc *smc, struct mfdconfig cfg)
 {
     read_sensors(smc, cfg);
     calc_fan(smc, cfg);
+    if (smc->automatic_profile) return 0;
     return set_fan(smc, cfg);
 }
 
@@ -105,9 +124,25 @@ int set_fan(struct applesmc *smc, struct mfdconfig cfg)
     for (int i = 0; i < smc->fan_cnt; i++) {
         struct fan *f = &smc->fans[i];
         if (!f->manual_owned) {
+            int mode;
+            if (!read_mode(f->manual_path, &mode) || mode != f->auto_mode) {
+                fprintf(stderr, "Fan %d is not firmware-controlled; refusing to acquire it\n", f->id);
+                goto fail;
+            }
             /* Mark ownership before writing in case a short write changed the mode. */
             f->manual_owned = true;
             if (!write_int(f->manual_path, 1)) goto fail;
+        } else {
+            int mode;
+            if (!read_mode(f->manual_path, &mode)) {
+                fprintf(stderr, "Fan %d mode is unreadable; stopping manual control\n", f->id);
+                goto fail;
+            }
+            if (mode != 1) {
+                f->manual_owned = false;
+                fprintf(stderr, "Fan %d manual ownership changed externally\n", f->id);
+                goto fail;
+            }
         }
         if (!write_int(f->out_path, f->speed)) goto fail;
         f->last_target = f->speed;

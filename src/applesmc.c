@@ -141,6 +141,11 @@ int find_applesmc(struct applesmc *smc)
             fprintf(stderr, "Fan %d control attributes unavailable\n", i);
             goto fail;
         }
+        int mode;
+        if (!read_int(fan->manual_path, &mode) || mode != fan->auto_mode) {
+            fprintf(stderr, "Fan %d is not in firmware automatic mode; refusing ownership\n", i);
+            goto fail;
+        }
     }
     if (!smc->fan_cnt) {
         fprintf(stderr, "No fans found\n");

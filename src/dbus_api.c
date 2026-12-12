@@ -1,13 +1,34 @@
 #include <stdio.h>
 #include <time.h>
 #include <stdint.h>
+#include <stdlib.h>
+#include <string.h>
 #include <systemd/sd-bus.h>
 #include "applesmc.h"
+#include "control.h"
 #include "dbus_api.h"
 
 #define BUS_NAME "org.maccontrol.Macfand1"
 #define OBJECT_PATH "/org/maccontrol/Macfand1"
 #define INTERFACE "org.maccontrol.Macfand1"
+#define POLKIT_ACTION "org.maccontrol.macfand.manage"
+
+struct profile_request {
+    sd_bus_message *call;
+    sd_bus_slot *auth_slot;
+    sd_bus_slot *owner_check_slot;
+    sd_bus_slot *owner_slot;
+    struct applesmc *smc;
+    char sender[256];
+    char profile[32];
+    bool authorization_ready;
+    bool authorized;
+    uint64_t ready_generation;
+    struct profile_request *next;
+};
+static unsigned pending_profile_requests;
+static struct profile_request *profile_requests;
+static uint64_t dispatch_generation;
 
 static int method_version(sd_bus_message *m, void *userdata, sd_bus_error *ret_error)
 {
@@ -23,9 +44,10 @@ static int method_status(sd_bus_message *m, void *userdata, sd_bus_error *ret_er
     if (smc->active_sensors) snprintf(temp, sizeof(temp), "%.2f", smc->temp_max);
     else snprintf(temp, sizeof(temp), "null");
     int n = snprintf(json, sizeof(json),
-        "{\"fan_count\":%d,\"sensor_count\":%d,\"active_sensors\":%d,\"temperature_max_c\":%s,\"emergency\":%s}",
+        "{\"fan_count\":%d,\"sensor_count\":%d,\"active_sensors\":%d,\"temperature_max_c\":%s,\"emergency\":%s,\"profile\":\"%s\"}",
         smc->fan_cnt, smc->sensor_cnt, smc->active_sensors, temp,
-        smc->emergency ? "true" : "false");
+        smc->emergency ? "true" : "false",
+        smc->automatic_profile ? "apple-automatic" : "configured");
     if (n < 0 || (size_t)n >= sizeof(json)) return sd_bus_reply_method_errorf(m, "org.maccontrol.Macfand1.Error.Internal", "status formatting failed");
     return sd_bus_reply_method_return(m, "s", json);
 }
@@ -41,10 +63,187 @@ static int method_capabilities(sd_bus_message *m, void *userdata, sd_bus_error *
     if (r >= 0) r = sd_bus_message_append(reply, "s", "fan.actual-rpm");
     if (r >= 0) r = sd_bus_message_append(reply, "s", "sensor.temperature");
     if (r >= 0) r = sd_bus_message_append(reply, "s", "thermal.emergency-override");
+    if (r >= 0) r = sd_bus_message_append(reply, "s", "fan.profile-selection");
     if (r >= 0) r = sd_bus_message_close_container(reply);
     if (r >= 0) r = sd_bus_send(sd_bus_message_get_bus(m), reply, NULL);
     sd_bus_message_unref(reply);
     return r;
+}
+
+static void profile_request_free(struct profile_request *pending)
+{
+    if (!pending) return;
+    struct profile_request **cursor = &profile_requests;
+    while (*cursor && *cursor != pending) cursor = &(*cursor)->next;
+    if (*cursor) *cursor = pending->next;
+    sd_bus_slot_unref(pending->auth_slot);
+    sd_bus_slot_unref(pending->owner_check_slot);
+    sd_bus_slot_unref(pending->owner_slot);
+    sd_bus_message_unref(pending->call);
+    if (pending_profile_requests) pending_profile_requests--;
+    free(pending);
+}
+
+static int profile_caller_owner_changed(sd_bus_message *signal, void *userdata,
+                                        sd_bus_error *ret_error)
+{
+    (void)ret_error;
+    struct profile_request *pending = userdata;
+    const char *name, *old_owner, *new_owner;
+    if (sd_bus_message_read(signal, "sss", &name, &old_owner, &new_owner) < 0) return 0;
+    (void)old_owner;
+    if (!strcmp(name, pending->sender) && !*new_owner)
+        profile_request_free(pending); /* cancels the pending PolicyKit call without mutation */
+    return 0;
+}
+
+static int profile_owner_checked(sd_bus_message *reply, void *userdata, sd_bus_error *ret_error)
+{
+    (void)ret_error;
+    struct profile_request *pending = userdata;
+    const char *owner = NULL;
+    int r = sd_bus_message_read(reply, "s", &owner);
+    pending->authorization_ready = true;
+    pending->authorized = r >= 0 && owner && !strcmp(owner, pending->sender);
+    pending->ready_generation = dispatch_generation;
+    return 0;
+}
+
+static int profile_authorized(sd_bus_message *reply, void *userdata, sd_bus_error *ret_error)
+{
+    (void)ret_error;
+    struct profile_request *pending = userdata;
+    int authorized = 0, challenge = 0;
+    int r = sd_bus_message_enter_container(reply, 'r', "bba{ss}");
+    if (r > 0) {
+        r = sd_bus_message_read(reply, "bb", &authorized, &challenge);
+        sd_bus_message_exit_container(reply);
+    }
+    if (r < 0 || !authorized) {
+        pending->authorization_ready = true;
+        pending->authorized = false;
+        pending->ready_generation = dispatch_generation;
+        return 0;
+    }
+    /* Revalidate that the caller's unique bus name still exists after Polkit returns. */
+    sd_bus_message *owner_check = NULL;
+    r = sd_bus_message_new_method_call(sd_bus_message_get_bus(pending->call), &owner_check,
+        "org.freedesktop.DBus", "/org/freedesktop/DBus", "org.freedesktop.DBus", "GetNameOwner");
+    if (r >= 0) r = sd_bus_message_append(owner_check, "s", pending->sender);
+    if (r >= 0) r = sd_bus_call_async(sd_bus_message_get_bus(pending->call), &pending->owner_check_slot,
+        owner_check, profile_owner_checked, pending, 5ULL * 1000000ULL);
+    sd_bus_message_unref(owner_check);
+    if (r < 0) {
+        pending->authorization_ready = true;
+        pending->authorized = false;
+        pending->ready_generation = dispatch_generation;
+    }
+    return 0;
+}
+
+static void profile_requests_commit(void)
+{
+    struct profile_request *pending = profile_requests;
+    while (pending) {
+        struct profile_request *next = pending->next;
+        if (pending->authorization_ready && pending->ready_generation < dispatch_generation) {
+            if (!pending->authorized)
+                sd_bus_reply_method_errorf(pending->call, "org.maccontrol.Macfand1.Error.NotAuthorized",
+                                           "profile change was not authorized");
+            else if (!strcmp(pending->profile, "apple-automatic")) {
+                if (restore_fans(pending->smc) < 0)
+                    sd_bus_reply_method_errorf(pending->call, "org.maccontrol.Macfand1.Error.HardwareUnavailable",
+                                               "could not return every fan to firmware control");
+                else {
+                    pending->smc->automatic_profile = true;
+                    sd_bus_reply_method_return(pending->call, "s", pending->profile);
+                }
+            } else {
+                pending->smc->automatic_profile = false;
+                sd_bus_reply_method_return(pending->call, "s", pending->profile);
+            }
+            profile_request_free(pending);
+        }
+        pending = next;
+    }
+}
+
+static int method_get_profiles(sd_bus_message *m, void *userdata, sd_bus_error *ret_error)
+{
+    (void)userdata; (void)ret_error;
+    return sd_bus_reply_method_return(m, "as", 2,
+                                      "configured", "apple-automatic");
+}
+
+static int method_set_profile(sd_bus_message *m, void *userdata, sd_bus_error *ret_error)
+{
+    (void)ret_error;
+    const char *profile = NULL;
+    int r = sd_bus_message_read(m, "s", &profile);
+    if (r < 0 || !profile || strlen(profile) >= 32)
+        return sd_bus_reply_method_errorf(m, "org.maccontrol.Macfand1.Error.InvalidArgument",
+                                          "profile identifier is invalid");
+    if (strcmp(profile, "configured") && strcmp(profile, "apple-automatic"))
+        return sd_bus_reply_method_errorf(m, "org.maccontrol.Macfand1.Error.Unsupported",
+                                          "profile is not available on this daemon");
+    if (pending_profile_requests >= 8)
+        return sd_bus_reply_method_errorf(m, "org.maccontrol.Macfand1.Error.Busy",
+                                          "too many profile authorizations are pending");
+
+    struct profile_request *pending = calloc(1, sizeof(*pending));
+    if (!pending)
+        return sd_bus_reply_method_errorf(m, "org.maccontrol.Macfand1.Error.Internal",
+                                          "could not allocate authorization request");
+    pending_profile_requests++;
+    pending->next = profile_requests;
+    profile_requests = pending;
+    pending->call = sd_bus_message_ref(m);
+    pending->smc = userdata;
+    strcpy(pending->profile, profile);
+    const char *sender = sd_bus_message_get_sender(m);
+    if (!sender || strlen(sender) >= sizeof(pending->sender)) {
+        profile_request_free(pending);
+        return sd_bus_reply_method_errorf(m, "org.maccontrol.Macfand1.Error.InvalidArgument",
+                                          "caller identity is unavailable");
+    }
+    strcpy(pending->sender, sender);
+    r = sd_bus_match_signal(sd_bus_message_get_bus(m), &pending->owner_slot,
+        "org.freedesktop.DBus", "/org/freedesktop/DBus", "org.freedesktop.DBus",
+        "NameOwnerChanged", profile_caller_owner_changed, pending);
+    if (r < 0) {
+        profile_request_free(pending);
+        return sd_bus_reply_method_errorf(m, "org.maccontrol.Macfand1.Error.Internal",
+                                          "could not track caller lifetime");
+    }
+
+    sd_bus_message *auth = NULL;
+    r = sd_bus_message_new_method_call(sd_bus_message_get_bus(m), &auth,
+        "org.freedesktop.PolicyKit1", "/org/freedesktop/PolicyKit1/Authority",
+        "org.freedesktop.PolicyKit1.Authority", "CheckAuthorization");
+    if (r >= 0) r = sd_bus_message_open_container(auth, 'r', "sa{sv}");
+    if (r >= 0) r = sd_bus_message_append(auth, "s", "system-bus-name");
+    if (r >= 0) r = sd_bus_message_open_container(auth, 'a', "{sv}");
+    if (r >= 0) r = sd_bus_message_open_container(auth, 'e', "sv");
+    if (r >= 0) r = sd_bus_message_append(auth, "s", "name");
+    if (r >= 0) r = sd_bus_message_open_container(auth, 'v', "s");
+    if (r >= 0) r = sd_bus_message_append(auth, "s", sd_bus_message_get_sender(m));
+    if (r >= 0) r = sd_bus_message_close_container(auth);
+    if (r >= 0) r = sd_bus_message_close_container(auth);
+    if (r >= 0) r = sd_bus_message_close_container(auth);
+    if (r >= 0) r = sd_bus_message_close_container(auth);
+    if (r >= 0) r = sd_bus_message_append(auth, "s", POLKIT_ACTION);
+    if (r >= 0) r = sd_bus_message_open_container(auth, 'a', "{ss}");
+    if (r >= 0) r = sd_bus_message_close_container(auth);
+    if (r >= 0) r = sd_bus_message_append(auth, "us", 1U, "");
+    if (r >= 0) r = sd_bus_call_async(sd_bus_message_get_bus(m), &pending->auth_slot, auth,
+                                      profile_authorized, pending, 30ULL * 1000000ULL);
+    sd_bus_message_unref(auth);
+    if (r < 0) {
+        profile_request_free(pending);
+        return sd_bus_reply_method_errorf(m, "org.maccontrol.Macfand1.Error.AuthorizationUnavailable",
+                                          "authorization service unavailable");
+    }
+    return 1;
 }
 
 static int method_fans(sd_bus_message *m, void *userdata, sd_bus_error *ret_error)
@@ -103,6 +302,8 @@ static const sd_bus_vtable vtable[] = {
     SD_BUS_METHOD("GetCapabilities", "", "as", method_capabilities, SD_BUS_VTABLE_UNPRIVILEGED),
     SD_BUS_METHOD("GetFans", "", "a(iiiiibb)", method_fans, SD_BUS_VTABLE_UNPRIVILEGED),
     SD_BUS_METHOD("GetSensors", "", "a(isdbt)", method_sensors, SD_BUS_VTABLE_UNPRIVILEGED),
+    SD_BUS_METHOD("GetProfiles", "", "as", method_get_profiles, SD_BUS_VTABLE_UNPRIVILEGED),
+    SD_BUS_METHOD("SetProfile", "s", "s", method_set_profile, SD_BUS_VTABLE_UNPRIVILEGED),
     SD_BUS_VTABLE_END
 };
 
@@ -121,13 +322,29 @@ int macfand_bus_process(sd_bus *bus, uint64_t timeout_usec)
 {
     int r;
     unsigned int dispatched;
+    dispatch_generation++;
     /* Bound callback work so a busy client cannot starve thermal polling. */
     for (dispatched = 0; dispatched < 32; dispatched++) {
         r = sd_bus_process(bus, NULL);
         if (r < 0) return r;
-        if (r == 0) break;
+        if (r == 0) {
+            profile_requests_commit();
+            break;
+        }
     }
     /* Yield briefly when continuously busy; the monotonic control deadline is independent. */
     if (dispatched == 32 && timeout_usec > 1000) timeout_usec = 1000;
     return sd_bus_wait(bus, timeout_usec);
+}
+
+void macfand_bus_close(sd_bus *bus)
+{
+    struct profile_request *pending = profile_requests;
+    while (pending) {
+        struct profile_request *next = pending->next;
+        if (sd_bus_message_get_bus(pending->call) == bus)
+            profile_request_free(pending);
+        pending = next;
+    }
+    sd_bus_unref(bus);
 }

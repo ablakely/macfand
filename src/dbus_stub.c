@@ -14,3 +14,8 @@ int macfand_bus_process(sd_bus *bus, uint64_t timeout_usec)
     (void)timeout_usec;
     return -1;
 }
+
+void macfand_bus_close(sd_bus *bus)
+{
+    (void)bus;
+}

@@ -39,6 +39,14 @@ put name "$root/hwmon0" applesmc
 put fan1_min "$root/hwmon0" 1000
 put fan1_max "$root/hwmon0" 5000
 put fan1_target "$root/hwmon0" 1000
+put pwm1_enable "$root/hwmon0" 1
+expect_reject already-manual-fan
+
+mkdir -p "$root/hwmon0"
+put name "$root/hwmon0" applesmc
+put fan1_min "$root/hwmon0" 1000
+put fan1_max "$root/hwmon0" 5000
+put fan1_target "$root/hwmon0" 1000
 put pwm1_enable "$root/hwmon0" 2
 if "$tmp/discovery-test"; then
     echo 'sensorless device unexpectedly accepted' >&2

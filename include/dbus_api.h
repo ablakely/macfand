@@ -9,4 +9,5 @@ typedef struct sd_bus sd_bus;
 struct applesmc;
 int macfand_bus_open(sd_bus **bus, struct applesmc *smc);
 int macfand_bus_process(sd_bus *bus, uint64_t timeout_usec);
+void macfand_bus_close(sd_bus *bus);
 #endif

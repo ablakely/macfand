@@ -10,6 +10,7 @@ arch=(x86_64 i686)
 url="https://github.com/ablakely/${_pkgname}.git"
 license=('MIT')
 depends=(libconfig libsystemd)
+optdepends=('polkit: authorize thermal profile changes over D-Bus')
 makedepends=(git make)
 provides=("${_pkgname}")
 conflicts=("${_pkgname}")
@@ -41,6 +42,8 @@ package() {
     install -Dm644 LICENSE "$pkgdir/usr/share/licenses/$pkgname/LICENSE"
     install -Dm644 README.md "$pkgdir/usr/share/doc/$pkgname/README.md"
     install -Dm644 macfand.1 "$pkgdir/usr/share/man/man1/macfand.1"
+    install -Dm644 data/org.maccontrol.macfand.policy \
+        "$pkgdir/usr/share/polkit-1/actions/org.maccontrol.macfand.policy"
 
     # Install systemd unit
     PREFIX=/usr sh ./macfand.service.gen > macfand.service

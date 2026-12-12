@@ -31,13 +31,14 @@ profile = { sensor_desc = ({ sensor = "TCXC"; value = "CPU"; }); fan_desc = ({ n
 presets = { temp_avg_floor = 30; temp_avg_ceiling = 70; fan_ctrl = ({ use_avg = true; min_speed = 1000; max_speed = 3000; }); };
 EOF
 
-cc -std=gnu99 -Wall -Wextra -Iinclude -DWITH_DBUS \
+cc -std=gnu99 -Wall -Wextra ${CFLAGS:-} -Iinclude -DWITH_DBUS \
     "-DHWMON_DIR=\"$hw\"" "-DCFG_FILE=\"$tmp/macfand.conf\"" \
     "-DPID_FILE=\"$tmp/macfand.pid\"" \
     src/applesmc.c src/config.c src/control.c src/dbus_api.c src/logger.c \
-    src/macfan.c src/util.c -lconfig -lm $(pkg-config --cflags --libs libsystemd) -o "$tmp/macfand-test"
-cc -std=gnu99 -Wall -Wextra $(pkg-config --cflags libsystemd) tests/dbus-flood.c \
-    $(pkg-config --libs libsystemd) -o "$tmp/dbus-flood"
+    src/macfan.c src/util.c -lconfig -lm $(pkg-config --cflags --libs libsystemd) \
+    ${LDFLAGS:-} -o "$tmp/macfand-test"
+cc -std=gnu99 -Wall -Wextra ${CFLAGS:-} $(pkg-config --cflags libsystemd) tests/dbus-flood.c \
+    $(pkg-config --libs libsystemd) ${LDFLAGS:-} -o "$tmp/dbus-flood"
 
 start_bus() {
     dbus-daemon --session --address="unix:path=$tmp/bus" --nofork >"$tmp/bus.log" 2>&1 &
@@ -52,9 +53,10 @@ call_version() {
         --method org.maccontrol.Macfand1.GetVersion >/dev/null
 }
 
-start_bus
 DBUS_SYSTEM_BUS_ADDRESS="unix:path=$tmp/bus" "$tmp/macfand-test" -n -d >"$tmp/macfand.log" 2>&1 &
 daemonpid=$!
+sleep 0.2 # daemon must tolerate an unavailable bus during initial startup
+start_bus
 i=0
 until call_version 2>/dev/null; do
     kill -0 "$daemonpid"

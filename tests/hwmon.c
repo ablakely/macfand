@@ -58,6 +58,10 @@ int main(int argc, char **argv)
     assert(set_fan(&smc, cfg) == 0);
     assert(get(smc.fans[0].manual_path) == 1);
     assert(get(smc.fans[0].out_path) == 4000);
+    put(argv[1], modern ? "pwm1_enable" : "fan1_manual", modern ? "2\n" : "0\n");
+    assert(set_fan(&smc, cfg) < 0); /* external ownership change is not overwritten */
+    assert(!smc.fans[0].manual_owned);
+    assert(get(smc.fans[0].out_path) == 4000);
     put(argv[1], "temp3_input", "90000\n");
     read_sensors(&smc, cfg);
     calc_fan(&smc, cfg);
@@ -158,7 +162,9 @@ int main(int argc, char **argv)
     assert(set_fan(&smc, cfg) < 0);
     assert(!smc.fans[0].manual_owned);
     assert(get(smc.fans[0].manual_path) == (modern ? 2 : 0));
-    assert(smc.fans[1].manual_owned); /* never claim failed restore succeeded */
+    assert(!smc.fans[1].manual_owned); /* failed acquisition never claims ownership */
+    assert(restore_fans(&smc) == 0);
+    smc.fans[1].manual_owned = true;
     assert(restore_fans(&smc) < 0); /* report and preserve failed restoration */
     assert(rmdir(fan2_mode) == 0);
     assert(unlink(fan2_target) == 0);

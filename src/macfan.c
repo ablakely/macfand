@@ -220,7 +220,7 @@ int main(int argc, char *argv[])
             bus_result = macfand_bus_process(bus, (uint64_t)wait_usec);
             if (bus_result < 0) {
                 fprintf(stderr, "D-Bus disconnected (%s); cooling continues without it\n", strerror(-bus_result));
-                sd_bus_unref(bus);
+                macfand_bus_close(bus);
                 bus = NULL;
                 clock_gettime(CLOCK_MONOTONIC, &bus_retry);
                 bus_retry.tv_sec += 2;
@@ -247,7 +247,7 @@ int main(int argc, char *argv[])
 
     restore_fans(smc);
 #ifdef WITH_DBUS
-    sd_bus_unref(bus);
+    macfand_bus_close(bus);
 #endif
     if (lock_fd != -1)
     {
