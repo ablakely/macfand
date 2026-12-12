@@ -168,6 +168,20 @@ int main(int argc, char **argv)
     strcpy(profile.fanctrl[0].sensors[0], "TCXC");
     strcpy(profile.fanctrl[0].sensors[1], "TG0D");
 
+    /* A per-fan all-sensor average override has no explicit key mappings;
+     * diagnostics must not fall back to the profile's unrelated key list. */
+    defaults.temp_avg_floor = 50;
+    defaults.temp_avg_ceiling = 80;
+    cfg.fanctrl[0].active = 1;
+    cfg.fanctrl[0].use_avgctrl = 1;
+    read_sensors(&smc, cfg);
+    assert(smc.fans[0].sensor_key_count == 0 && isnan(smc.fans[0].sensor_avg));
+    calc_fan(&smc, cfg);
+    assert(!smc.emergency && smc.fans[0].speed == 3333); /* average 60 C, 50..80 C curve */
+    memset(&cfg.fanctrl[0], 0, sizeof(cfg.fanctrl[0]));
+    read_sensors(&smc, cfg);
+    assert(smc.fans[0].sensor_key_count == 2);
+
     inject_eintr_read = 1;
     read_sensors(&smc, cfg);
     assert(!inject_eintr_read && smc.active_sensors == 2); /* EINTR retries the sample read */
