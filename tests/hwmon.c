@@ -460,6 +460,12 @@ int main(int argc, char **argv)
     assert(smc.control_fault_reason == MACFAND_FAULT_DEVICE_IDENTITY);
     assert(get(smc.fans[0].manual_path) == (modern ? 2 : 0));
     assert(get(smc.fans[0].out_path) == 2222);
+    put(argv[1], "name", "applesmc\n"); /* even a same-name replacement has a different directory inode */
+    assert(!applesmc_path_valid(&smc));
+    assert(restore_fans(&smc) < 0);
+    assert(set_fan(&smc, cfg) < 0);
+    assert(get(smc.fans[0].manual_path) == (modern ? 2 : 0));
+    assert(get(smc.fans[0].out_path) == 2222);
     free(smc.fans);
     free(smc.sensors);
     puts("PASS");

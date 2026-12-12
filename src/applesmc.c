@@ -87,7 +87,10 @@ static int smc_name(const char *base)
 
 int applesmc_path_valid(const struct applesmc *smc)
 {
-    return smc && smc->path[0] && smc_name(smc->path);
+    struct stat st;
+    return smc && smc->path[0] && smc->hwmon_identity_valid &&
+        smc_name(smc->path) && stat(smc->path, &st) == 0 &&
+        st.st_dev == smc->hwmon_dev && st.st_ino == smc->hwmon_ino;
 }
 
 int countFans(char *basePath)
@@ -144,6 +147,7 @@ int find_applesmc(struct applesmc *smc)
     DIR *dir = opendir(HWMON_DIR);
     struct dirent *ent;
     char base[PATH_MAX], legacy[PATH_MAX], path[PATH_MAX];
+    smc->hwmon_identity_valid = false;
     smc->fans = calloc(MAXFANS, sizeof(*smc->fans));
     smc->sensors = calloc(MAXSENSORS, sizeof(*smc->sensors));
     if (!dir || !smc->fans || !smc->sensors) {
@@ -169,6 +173,14 @@ int find_applesmc(struct applesmc *smc)
         fprintf(stderr, "Cannot find applesmc fan interface\n");
         goto fail;
     }
+    struct stat identity;
+    if (stat(smc->path, &identity) < 0) {
+        perror("Cannot identify applesmc hwmon device");
+        goto fail;
+    }
+    smc->hwmon_dev = identity.st_dev;
+    smc->hwmon_ino = identity.st_ino;
+    smc->hwmon_identity_valid = true;
     for (int i = 1; i <= MAXFANS; i++) {
         int lo, hi;
         if (!attr(path, smc->path, "fan%d_min", i) || !read_int(path, &lo)) continue;
@@ -216,6 +228,7 @@ fail:
     smc->fans = NULL; smc->sensors = NULL;
     smc->fan_cnt = smc->sensor_cnt = 0;
     smc->path[0] = 0;
+    smc->hwmon_identity_valid = false;
     return -1;
 }
 

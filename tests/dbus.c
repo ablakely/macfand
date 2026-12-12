@@ -209,6 +209,11 @@ int main(void)
                             .detected_model_id="MacBookPro11,5", .profile_model_id="macbookpro11,5",
                             .fans=fans, .sensors=sensors };
     strlcpy(smc.path, fixture_dir, sizeof(smc.path));
+    struct stat device_stat;
+    assert(stat(fixture_dir, &device_stat) == 0);
+    smc.hwmon_dev = device_stat.st_dev;
+    smc.hwmon_ino = device_stat.st_ino;
+    smc.hwmon_identity_valid = true;
     smc.history_count = smc.history_next = 2;
     smc.history_capacity = THERMAL_HISTORY_CAPACITY;
     smc.history[0] = (struct thermal_sample){.timestamp_usec=10,.temperature_max=55.0f,.valid=true};

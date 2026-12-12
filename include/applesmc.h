@@ -12,6 +12,7 @@
 #include <limits.h>
 #include <stddef.h>
 #include <stdint.h>
+#include <sys/types.h>
 #include "config.h"
 #define THERMAL_HISTORY_CAPACITY MAX_HISTORY_SAMPLES
 
@@ -82,6 +83,9 @@ enum macfand_control_fault_reason
 struct applesmc
 {
     char   path[PATH_MAX];
+    dev_t  hwmon_dev;
+    ino_t  hwmon_ino;
+    bool   hwmon_identity_valid;
     char   detected_model_id[64];
     char   profile_model_id[32];
     int    sensor_cnt;
