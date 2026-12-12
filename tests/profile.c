@@ -4,6 +4,9 @@
 #include <stdlib.h>
 #include "config.h"
 
+void test_fail_calloc_on(unsigned nth_call);
+void test_fail_calloc_off(void);
+
 int main(int argc, char **argv)
 {
     assert(argc == 3);
@@ -60,6 +63,24 @@ int main(int argc, char **argv)
         assert(parsed.valid);
         assert(parsed.history_samples == 0);
         free(cfg.modelID);
+        return 0;
+    }
+    if (!strcmp(argv[2], "alloc-profile")) {
+        test_fail_calloc_on(1);
+        assert(!read_profile(cfg, "macpro5,1"));
+        test_fail_calloc_off();
+        struct modelProfile *recovered = read_profile(cfg, "macpro5,1");
+        assert(recovered && recovered->defaultcfg);
+        free(recovered->defaultcfg); free(recovered); free(cfg.modelID);
+        return 0;
+    }
+    if (!strcmp(argv[2], "alloc-default")) {
+        test_fail_calloc_on(2);
+        assert(!read_profile(cfg, "macpro5,1"));
+        test_fail_calloc_off();
+        struct modelProfile *recovered = read_profile(cfg, "macpro5,1");
+        assert(recovered && recovered->defaultcfg);
+        free(recovered->defaultcfg); free(recovered); free(cfg.modelID);
         return 0;
     }
     struct modelProfile *p = read_profile(cfg, argv[2]);

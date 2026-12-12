@@ -25,7 +25,7 @@ with open(p,'w') as f:
     f.write(','.join('{ floor = 40; ceiling = 80; min_speed = 500; max_speed = 5000; }' for _ in range(24)))
     f.write('); };')
 PY
-cc -std=gnu99 -Wall -Wextra -Iinclude ${CFLAGS:-} tests/profile.c src/config.c src/util.c -lconfig -lm ${LDFLAGS:-} -o "$tmp/profile-test"
+cc -std=gnu99 -Wall -Wextra -Iinclude ${CFLAGS:-} tests/profile.c tests/fail-calloc.c src/config.c src/util.c -Wl,--wrap=calloc -lconfig -lm ${LDFLAGS:-} -o "$tmp/profile-test"
 for model in missing malformed empty unsupported traversal; do "$tmp/profile-test" "$tmp/profiles" "$model"; done
 "$tmp/profile-test" "$tmp/profiles" pathlong
 "$tmp/profile-test" "$tmp/profiles/macfand.conf" config
@@ -35,4 +35,6 @@ for model in missing malformed empty unsupported traversal; do "$tmp/profile-tes
 "$tmp/profile-test" "$tmp/profiles/macfand-historyzero.conf" historyzero
 "$tmp/profile-test" "$tmp/profiles" limits
 "$tmp/profile-test" "$tmp/profiles" macpro5,1
+"$tmp/profile-test" "$tmp/profiles" alloc-profile
+"$tmp/profile-test" "$tmp/profiles" alloc-default
 echo 'profile tests PASS'

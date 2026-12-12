@@ -70,11 +70,17 @@ struct mfdconfig cf;
 struct modelProfile *profile;
 struct applesmc *smc;
 
-void init()
+static void cleanup_startup(void);
+
+static int init(void)
 {
     cf.modelID = calloc(32, 1);
     smc = calloc(1, sizeof(*smc));
-    if (!cf.modelID || !smc) exit(EXIT_FAILURE);
+    if (!cf.modelID || !smc) {
+        fprintf(stderr, "Cannot allocate daemon state\n");
+        return -1;
+    }
+    return 0;
 }
 
 static void cleanup_startup(void)
@@ -150,7 +156,10 @@ void usage()
 
 int main(int argc, char *argv[])
 {
-    init();
+    if (init() < 0) {
+        cleanup_startup();
+        return EXIT_FAILURE;
+    }
     int daemon = 1, fancy = 1, usef = 0;
     int exit_status = EXIT_SUCCESS;
 

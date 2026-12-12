@@ -35,7 +35,7 @@ cc -std=gnu99 -Wall -Wextra ${CFLAGS:-} -Iinclude -DWITH_DBUS \
     "-DHWMON_DIR=\"$hw\"" "-DCFG_FILE=\"$tmp/macfand.conf\"" \
     "-DPID_FILE=\"$tmp/macfand.pid\"" \
     src/applesmc.c src/config.c src/control.c src/dbus_api.c src/logger.c \
-    src/macfan.c src/util.c -lconfig -lm $(pkg-config --cflags --libs libsystemd) \
+    src/macfan.c src/util.c tests/fail-calloc.c -Wl,--wrap=calloc -lconfig -lm $(pkg-config --cflags --libs libsystemd) \
     ${LDFLAGS:-} -o "$tmp/macfand-test"
 cc -std=gnu99 -Wall -Wextra ${CFLAGS:-} $(pkg-config --cflags libsystemd) tests/dbus-flood.c \
     $(pkg-config --libs libsystemd) ${LDFLAGS:-} -o "$tmp/dbus-flood"
@@ -127,6 +127,17 @@ fi
 cat > "$tmp/macfand.conf" <<EOF
 config: { modelID = "missing1,1"; profileDir = "$tmp/profiles"; polling_interval = 1; };
 EOF
+
+# Fail each allocation in daemon init. Both attempts must exit cleanly before
+# taking the instance lock or touching hardware fixtures.
+for alloc in 1 2; do
+    if MACFAND_FAIL_CALLOC_AT="$alloc" DBUS_SYSTEM_BUS_ADDRESS="unix:path=$tmp/not-running" \
+        "$tmp/macfand-test" -n -d >"$tmp/alloc-$alloc.log" 2>&1; then
+        echo "daemon unexpectedly survived injected allocation failure $alloc" >&2
+        exit 1
+    fi
+    [ ! -e "$tmp/macfand.pid" ]
+done
 if DBUS_SYSTEM_BUS_ADDRESS="unix:path=$tmp/bus" "$tmp/macfand-test" -n -d >"$tmp/missing-profile.log" 2>&1; then
     echo 'missing machine profile unexpectedly started macfand' >&2
     exit 1
