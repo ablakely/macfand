@@ -12,7 +12,7 @@ printf 'config: { temp_hysteresis = 99; };\n' > "$tmp/profiles/macfand-hysteresi
 printf 'config: { history_samples = 99; };\n' > "$tmp/profiles/macfand-historybad.conf"
 printf 'config: { history_samples = 0; };\n' > "$tmp/profiles/macfand-historyzero.conf"
 cat > "$tmp/profiles/macfand.conf" <<'EOF'
-config: { polling_interval = 0; rampdown_deadband = 100; rampdown_step = 250; temp_hysteresis = 1; history_samples = 12; fan_ctrl = ({ fan_sensors = (
+    config: { polling_interval = 0; rampdown_deadband = 100; rampdown_step = 250; rampup_step = 100; temp_hysteresis = 1; history_samples = 12; fan_ctrl = ({ fan_sensors = (
 "ABCDEFGHIJKLMNOPQRSTUVWX", "A", "B", "C", "D", "E", "F", "G", "H", "I", "J", "K"); }); };
 EOF
 python3 - "$tmp/profiles/limits.conf" <<'PY'

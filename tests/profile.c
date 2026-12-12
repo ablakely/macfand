@@ -31,6 +31,7 @@ int main(int argc, char **argv)
         assert(parsed.pollingInterval == 5);
         assert(parsed.rampdown_deadband == 100);
         assert(parsed.rampdown_step == 250);
+        assert(parsed.rampup_step == 100);
         assert(parsed.temp_hysteresis == 1);
         assert(parsed.history_samples == 12);
         assert(parsed.fanctrl[0].sensor_cnt == MAX_TARGETS);

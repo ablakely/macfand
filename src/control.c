@@ -122,6 +122,12 @@ void calc_fan(struct applesmc *smc, struct mfdconfig cfg)
             target = lo + (int)lroundf((target - lo) * 0.75f);
         else if (smc->profile == MACFAND_PROFILE_PERFORMANCE)
             target += (int)lroundf((hi - target) * 0.25f);
+        /* Ordinary increases may be smoothed; emergency paths bypass this. */
+        if (f->target_valid && target > f->last_target && cfg.rampup_step > 0) {
+            int increase = target - f->last_target;
+            if (increase > cfg.rampup_step)
+                target = f->last_target + cfg.rampup_step;
+        }
         if (f->target_valid && target < f->last_target) {
             int decrease = f->last_target - target;
             if (cfg.rampdown_deadband > 0 && decrease < cfg.rampdown_deadband)

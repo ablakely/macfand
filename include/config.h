@@ -49,6 +49,7 @@ struct mfdconfig
     int    pollingInterval;
     int    rampdown_deadband;
     int    rampdown_step;
+    int    rampup_step;
     int    temp_hysteresis;
     int    history_samples;
     bool   valid;

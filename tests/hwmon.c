@@ -216,9 +216,10 @@ int main(int argc, char **argv)
     assert(smc.fans[0].speed == 2050); /* deadband suppresses hunting */
     put(argv[1], "temp1_input", "60000\n");
     put(argv[1], "temp3_input", "60000\n");
+    cfg.rampup_step = 250;
     read_sensors(&smc, cfg);
     calc_fan(&smc, cfg);
-    assert(smc.fans[0].speed > 2050); /* rampup remains immediate */
+    assert(smc.fans[0].speed == 2300); /* ordinary rampup is limited per cycle */
     put(argv[1], "temp1_input", "90000\n");
     put(argv[1], "temp3_input", "90000\n");
     read_sensors(&smc, cfg);
