@@ -39,6 +39,31 @@ int main(int argc, char **argv)
         assert(!strcmp(parsed.fanctrl[0].sensors[0], "TCXC"));
         free(cfg.modelID); return 0;
     }
+    if (!strcmp(argv[2], "configfourfan")) {
+        struct mfdconfig parsed = read_cfg(cfg, argv[1]);
+        assert(parsed.valid && !strcmp(parsed.modelID, "MacPro7,1"));
+        for (int i = 0; i < 4; i++) {
+            assert(parsed.fanctrl[i].active && parsed.fanctrl[i].sensor_cnt == 2);
+            assert(!strcmp(parsed.fanctrl[i].sensors[0], "TI0d"));
+            assert(!strcmp(parsed.fanctrl[i].sensors[1], "TI1d"));
+        }
+        free(cfg.modelID);
+        return 0;
+    }
+    if (!strcmp(argv[2], "macpro71-custom")) {
+        struct modelProfile *custom = read_profile(cfg, "macpro7,1");
+        assert(custom && custom->defaultcfg);
+        assert(!strcmp(custom->sensordesc[0].id, "TI0d"));
+        assert(!strcmp(custom->sensordesc[1].id, "TI1d"));
+        for (int i = 0; i < 4; i++) {
+            assert(custom->fandesc[i].num == i + 1);
+            assert(custom->fanctrl[i].active && custom->fanctrl[i].sensor_cnt == 2);
+            assert(!strcmp(custom->fanctrl[i].sensors[0], "TI0d"));
+            assert(!strcmp(custom->fanctrl[i].sensors[1], "TI1d"));
+        }
+        free(custom->defaultcfg); free(custom); free(cfg.modelID);
+        return 0;
+    }
     if (!strcmp(argv[2], "configemptyavg")) {
         struct mfdconfig parsed = read_cfg(cfg, argv[1]);
         assert(parsed.valid && parsed.fanctrl[0].sensor_cnt == 0);

@@ -5,6 +5,39 @@ tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT HUP INT TERM
 mkdir -p "$tmp/profiles"
 cp machines/*.conf "$tmp/profiles/"
+cat > "$tmp/profiles/macfand-macpro7,1.conf" <<'EOF'
+config: {
+    modelID = "MacPro7,1";
+    fan_ctrl = (
+        { fan_sensors = ("TI0d", "TI1d"); },
+        { fan_sensors = ("TI0d", "TI1d"); },
+        { fan_sensors = ("TI0d", "TI1d"); },
+        { fan_sensors = ("TI0d", "TI1d"); }
+    );
+};
+EOF
+cat > "$tmp/profiles/macpro7,1.conf" <<'EOF'
+profile = {
+    sensor_desc = (
+        { sensor = "TI0d"; value = "GPU sensor 1"; },
+        { sensor = "TI1d"; value = "GPU sensor 2"; }
+    );
+    fan_desc = (
+        { num = 1; value = "Fan 1"; },
+        { num = 2; value = "Fan 2"; },
+        { num = 3; value = "Fan 3"; },
+        { num = 4; value = "Fan 4"; }
+    );
+};
+presets = {
+    fan_ctrl = (
+        { use_avg = false; fan_sensors = ("TI0d", "TI1d"); },
+        { use_avg = false; fan_sensors = ("TI0d", "TI1d"); },
+        { use_avg = false; fan_sensors = ("TI0d", "TI1d"); },
+        { use_avg = false; fan_sensors = ("TI0d", "TI1d"); }
+    );
+};
+EOF
 printf 'not a valid config {' > "$tmp/profiles/malformed.conf"
 : > "$tmp/profiles/empty.conf"
 printf 'not a valid config {' > "$tmp/profiles/macfand-bad.conf"
@@ -125,6 +158,8 @@ cc -std=gnu99 -Wall -Wextra -Iinclude ${CFLAGS:-} tests/profile.c tests/fail-cal
 for model in missing malformed empty unsupported traversal; do "$tmp/profile-test" "$tmp/profiles" "$model"; done
 "$tmp/profile-test" "$tmp/profiles" pathlong
 "$tmp/profile-test" "$tmp/profiles/macfand.conf" config
+"$tmp/profile-test" "$tmp/profiles/macfand-macpro7,1.conf" configfourfan
+"$tmp/profile-test" "$tmp/profiles" macpro71-custom
 "$tmp/profile-test" "$tmp/profiles/macfand-bad.conf" configbad
 "$tmp/profile-test" "$tmp/profiles/macfand-fanscalarelem.conf" configbad
 "$tmp/profile-test" "$tmp/profiles/macfand-modeltoolong.conf" configmodelbad
