@@ -54,4 +54,6 @@ Use i3 IPC to read the workspace/container tree, focus, move, create, and rename
 
 Initial Arch packages: `macfand`, `maccontrold`, `macctl`, `mac-applet`, and `mac-overview`; kernel packages remain under linux-crackbook ownership. macfand must retain independent AUR compatibility. Future Linux CrackBook stable and candidate repositories should publish signed Arch packages with separately managed signing keys and promotion metadata; application packages remain independently buildable and must not require those repositories. Repository availability is not a runtime dependency. Debian packaging follows once filesystem paths, service ownership, and D-Bus policies are stable.
 
+The channel trust model, package/database signature policy, candidate-to-stable promotion flow, rollback, and package boundaries are specified in [package-repository-plan.md](package-repository-plan.md). It is a plan only; no repository or signing key has been created.
+
 No component should publish or create a remote repository until the owner authorizes repository creation. Bootstrap work remains documentation and local code within the authorized project until then.

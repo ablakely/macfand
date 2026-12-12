@@ -2,7 +2,7 @@
 
 ## Current checkpoint
 
-Branch: `dev-applesmc-hwmon-safety`; checkpoint `6e6dd64` is pushed. Current working changes add fail-closed startup checks for known competing fan controllers. Synthetic lifecycle tests cover known controller names, unavailable process table, and unchanged fixture fan attributes; normal and ASan/UBSan runs pass. `master` is unchanged.
+Branch: `dev-applesmc-hwmon-safety`; checkpoint `e5f1e9f` is pushed. Current working changes document optional signed Arch stable/candidate repository operations and promotion gates. No remote repository or signing key was created. `master` is unchanged.
 
 **Safety boundary:** qualification is synthetic only. `mbpfan` remains the physical fan controller. Macfand has not been started against real fan sysfs, no kernel/firmware/boot state was changed, and Radeon power was not touched.
 
@@ -104,7 +104,7 @@ Preserve `macfand-git`; audit PKGBUILD backup behavior, standard `/usr` paths, s
 
 ## Next tasks
 
-1. Continue MacControl integration contracts and repository bootstrap plans, especially package/service ownership and signed Arch stable/candidate promotion, while preserving macfand's standalone packaging.
+1. The signed Arch repository plan is documented in `docs/package-repository-plan.md`; actual repo creation, key generation, and publication remain separate owner-authorized work. Continue reviewing package/service ownership and MacControl integration contracts while preserving standalone macfand packaging.
 2. D-Bus authorization now caps profile requests at four per unique sender and eight daemon-wide; normal and ASan/UBSan private-bus tests verify both limits, PolicyKit denial, client disconnect, timeout, and recovery. Retain these limits and add further mutation methods only with equally explicit authorization and input constraints.
 3. Keep the no-grace policy for missing/stale configured sensors: retaining old data would delay cooling after a sensor disappears, while the current pass immediately commands validated hardware maximum. Revisit only with concrete hardware evidence.
 4. Advance the MacControl integration contracts and Linux CrackBook signed-package repository plan while preserving the separate kernel project.
