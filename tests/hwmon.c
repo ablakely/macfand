@@ -134,6 +134,11 @@ int main(int argc, char **argv)
     assert(restore_fans(&smc) == 0);
     assert(get(smc.fans[0].manual_path) == (modern ? 2 : 0));
     assert(!smc.fans[0].manual_owned);
+    /* Control target disappears after discovery but before the first write. */
+    assert(unlink(smc.fans[0].out_path) == 0);
+    assert(set_fan(&smc, cfg) < 0);
+    assert(get(smc.fans[0].manual_path) == (modern ? 2 : 0));
+    put(argv[1], modern ? "fan1_target" : "fan1_output", "2000\n");
     /* Force target open failure after manual ownership; verify auto restoration. */
     assert(unlink(smc.fans[0].out_path) == 0);
     assert(mkdir(smc.fans[0].out_path, 0700) == 0);

@@ -14,14 +14,14 @@ static _Atomic int server_done;
 static _Atomic int polkit_authorized = 1;
 static _Atomic int polkit_delay_us;
 static _Atomic int polkit_calls;
+static _Atomic int polkit_hold;
+static _Atomic int release_policy_calls;
+static _Atomic int deferred_policy_count_public;
+static sd_bus_message *deferred_policy_calls[8];
+static int deferred_policy_count;
 
-static int check_authorization(sd_bus_message *m, void *userdata, sd_bus_error *error)
+static int send_policy_reply(sd_bus_message *m)
 {
-    (void)userdata; (void)error;
-    assert(!strcmp(sd_bus_message_get_signature(m, true), "(sa{sv})sa{ss}us"));
-    atomic_fetch_add(&polkit_calls, 1);
-    int delay = atomic_load(&polkit_delay_us);
-    if (delay) usleep((useconds_t)delay);
     sd_bus_message *reply = NULL;
     assert(sd_bus_message_new_method_return(m, &reply) >= 0);
     assert(sd_bus_message_open_container(reply, 'r', "bba{ss}") >= 0);
@@ -32,6 +32,54 @@ static int check_authorization(sd_bus_message *m, void *userdata, sd_bus_error *
     int r = sd_bus_send(server_bus, reply, NULL);
     sd_bus_message_unref(reply);
     return r;
+}
+
+static void release_deferred_policy(void)
+{
+    if (!atomic_exchange(&release_policy_calls, 0)) return;
+    for (int i = 0; i < deferred_policy_count; i++) {
+        assert(send_policy_reply(deferred_policy_calls[i]) >= 0);
+        sd_bus_message_unref(deferred_policy_calls[i]);
+    }
+    deferred_policy_count = 0;
+    atomic_store(&deferred_policy_count_public, 0);
+}
+
+struct profile_reply_tracker {
+    _Atomic int replies;
+    _Atomic int busy_errors;
+    _Atomic int unavailable_errors;
+};
+
+static int profile_reply(sd_bus_message *reply, void *userdata, sd_bus_error *error)
+{
+    (void)error;
+    struct profile_reply_tracker *tracker = userdata;
+    const sd_bus_error *method_error = sd_bus_message_get_error(reply);
+    if (method_error && method_error->name &&
+        !strcmp(method_error->name, "org.maccontrol.Macfand1.Error.Busy"))
+        atomic_fetch_add(&tracker->busy_errors, 1);
+    if (method_error && method_error->name &&
+        !strcmp(method_error->name, "org.maccontrol.Macfand1.Error.AuthorizationUnavailable"))
+        atomic_fetch_add(&tracker->unavailable_errors, 1);
+    atomic_fetch_add(&tracker->replies, 1);
+    return 0;
+}
+
+static int check_authorization(sd_bus_message *m, void *userdata, sd_bus_error *error)
+{
+    (void)userdata; (void)error;
+    assert(!strcmp(sd_bus_message_get_signature(m, true), "(sa{sv})sa{ss}us"));
+    atomic_fetch_add(&polkit_calls, 1);
+    int delay = atomic_load(&polkit_delay_us);
+    if (delay) usleep((useconds_t)delay);
+    if (atomic_load(&polkit_hold)) {
+        assert(deferred_policy_count < 8);
+        deferred_policy_calls[deferred_policy_count++] = sd_bus_message_ref(m);
+        atomic_store(&deferred_policy_count_public, deferred_policy_count);
+        return 1;
+    }
+    return send_policy_reply(m);
 }
 
 static const sd_bus_vtable polkit_vtable[] = {
@@ -59,7 +107,10 @@ static void *client_traffic(void *arg)
 static void *serve(void *arg)
 {
     (void)arg;
-    while (!atomic_load(&server_done)) assert(macfand_bus_process(server_bus, 100000) >= 0);
+    while (!atomic_load(&server_done)) {
+        assert(macfand_bus_process(server_bus, 100000) >= 0);
+        release_deferred_policy();
+    }
     return NULL;
 }
 
@@ -145,7 +196,7 @@ int main(void)
     sd_bus_message_unref(request);
     sd_bus_close(abandoned);
     sd_bus_unref(abandoned);
-    atomic_store(&polkit_delay_us, 200000);
+    atomic_store(&polkit_delay_us, 100000);
     int prior_policy_calls = atomic_load(&polkit_calls);
     for (int i = 0; i < 100 && atomic_load(&polkit_calls) == prior_policy_calls; i++)
         nanosleep(&(struct timespec){.tv_nsec=10000000}, NULL);
@@ -157,6 +208,73 @@ int main(void)
     assert(sd_bus_message_read(reply, "s", &status) > 0);
     assert(strstr(status, "\"profile\":\"configured\""));
     sd_bus_message_unref(reply); reply = NULL;
+
+    /* Hold eight policy decisions; the ninth profile mutation must fail Busy. */
+    struct profile_reply_tracker tracker = {0};
+    atomic_store(&polkit_hold, 1);
+    for (int i = 0; i < 9; i++) {
+        sd_bus_message *profile_call = NULL;
+        assert(sd_bus_message_new_method_call(client, &profile_call, "org.maccontrol.Macfand1",
+            "/org/maccontrol/Macfand1", "org.maccontrol.Macfand1", "SetProfile") >= 0);
+        assert(sd_bus_message_append(profile_call, "s", "configured") >= 0);
+        assert(sd_bus_call_async(client, NULL, profile_call, profile_reply, &tracker,
+                                 30ULL * 1000000ULL) >= 0);
+        sd_bus_message_unref(profile_call);
+    }
+    assert(sd_bus_flush(client) >= 0);
+    for (int i = 0; i < 1000 &&
+         (atomic_load(&deferred_policy_count_public) < 8 || atomic_load(&tracker.busy_errors) < 1); i++) {
+        int processed = sd_bus_process(client, NULL);
+        assert(processed >= 0);
+        if (!processed) sd_bus_wait(client, 10000);
+    }
+    assert(atomic_load(&deferred_policy_count_public) == 8);
+    assert(atomic_load(&tracker.busy_errors) == 1);
+    atomic_store(&polkit_hold, 0);
+    atomic_store(&release_policy_calls, 1);
+    for (int i = 0; i < 2000 && atomic_load(&tracker.replies) < 9; i++) {
+        int processed = sd_bus_process(client, NULL);
+        assert(processed >= 0);
+        if (!processed) sd_bus_wait(client, 10000);
+    }
+    assert(atomic_load(&tracker.replies) == 9);
+    assert(atomic_load(&tracker.busy_errors) == 1);
+
+#ifdef MACFAND_TEST_AUTH_TIMEOUT
+    /* Hold the fake PolicyKit reply past the short test timeout. */
+    struct profile_reply_tracker timeout_tracker = {0};
+    atomic_store(&polkit_hold, 1);
+    sd_bus_message *timeout_call = NULL;
+    assert(sd_bus_message_new_method_call(client, &timeout_call, "org.maccontrol.Macfand1",
+        "/org/maccontrol/Macfand1", "org.maccontrol.Macfand1", "SetProfile") >= 0);
+    assert(sd_bus_message_append(timeout_call, "s", "configured") >= 0);
+    assert(sd_bus_call_async(client, NULL, timeout_call, profile_reply, &timeout_tracker,
+                             5ULL * 1000000ULL) >= 0);
+    sd_bus_message_unref(timeout_call);
+    assert(sd_bus_flush(client) >= 0);
+    for (int i = 0; i < 1000 && atomic_load(&deferred_policy_count_public) != 1; i++) {
+        int processed = sd_bus_process(client, NULL);
+        assert(processed >= 0);
+        if (!processed) sd_bus_wait(client, 10000);
+    }
+    assert(atomic_load(&deferred_policy_count_public) == 1);
+    for (int i = 0; i < 1000 && atomic_load(&timeout_tracker.replies) == 0; i++) {
+        int processed = sd_bus_process(client, NULL);
+        assert(processed >= 0);
+        if (!processed) sd_bus_wait(client, 10000);
+    }
+    assert(atomic_load(&timeout_tracker.replies) == 1);
+    assert(atomic_load(&timeout_tracker.unavailable_errors) == 1);
+    atomic_store(&polkit_hold, 0);
+    atomic_store(&release_policy_calls, 1);
+    for (int i = 0; i < 1000 && atomic_load(&deferred_policy_count_public) != 0; i++)
+        nanosleep(&(struct timespec){.tv_nsec=1000000}, NULL);
+    assert(atomic_load(&deferred_policy_count_public) == 0);
+    assert(sd_bus_call_method(client, "org.maccontrol.Macfand1", "/org/maccontrol/Macfand1",
+        "org.maccontrol.Macfand1", "SetProfile", NULL, &reply, "s", "configured") >= 0);
+    sd_bus_message_unref(reply); reply = NULL;
+#endif
+
     assert(sd_bus_call_method(client, "org.maccontrol.Macfand1", "/org/maccontrol/Macfand1",
         "org.maccontrol.Macfand1", "GetSensors", NULL, &reply, "") >= 0);
     assert(sd_bus_message_enter_container(reply, 'a', "(isdbt)") > 0);

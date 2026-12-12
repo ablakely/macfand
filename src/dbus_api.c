@@ -12,6 +12,9 @@
 #define OBJECT_PATH "/org/maccontrol/Macfand1"
 #define INTERFACE "org.maccontrol.Macfand1"
 #define POLKIT_ACTION "org.maccontrol.macfand.manage"
+#ifndef MACFAND_POLKIT_TIMEOUT_USEC
+#define MACFAND_POLKIT_TIMEOUT_USEC (30ULL * 1000000ULL)
+#endif
 
 struct profile_request {
     sd_bus_message *call;
@@ -23,6 +26,7 @@ struct profile_request {
     char profile[32];
     bool authorization_ready;
     bool authorized;
+    bool authorization_unavailable;
     uint64_t ready_generation;
     struct profile_request *next;
 };
@@ -105,6 +109,7 @@ static int profile_owner_checked(sd_bus_message *reply, void *userdata, sd_bus_e
     int r = sd_bus_message_read(reply, "s", &owner);
     pending->authorization_ready = true;
     pending->authorized = r >= 0 && owner && !strcmp(owner, pending->sender);
+    pending->authorization_unavailable = r < 0;
     pending->ready_generation = dispatch_generation;
     return 0;
 }
@@ -114,6 +119,12 @@ static int profile_authorized(sd_bus_message *reply, void *userdata, sd_bus_erro
     (void)ret_error;
     struct profile_request *pending = userdata;
     int authorized = 0, challenge = 0;
+    if (sd_bus_message_is_method_error(reply, NULL) > 0) {
+        pending->authorization_ready = true;
+        pending->authorization_unavailable = true;
+        pending->ready_generation = dispatch_generation;
+        return 0;
+    }
     int r = sd_bus_message_enter_container(reply, 'r', "bba{ss}");
     if (r > 0) {
         r = sd_bus_message_read(reply, "bb", &authorized, &challenge);
@@ -148,8 +159,11 @@ static void profile_requests_commit(void)
         struct profile_request *next = pending->next;
         if (pending->authorization_ready && pending->ready_generation < dispatch_generation) {
             if (!pending->authorized)
-                sd_bus_reply_method_errorf(pending->call, "org.maccontrol.Macfand1.Error.NotAuthorized",
-                                           "profile change was not authorized");
+                sd_bus_reply_method_errorf(pending->call,
+                    pending->authorization_unavailable ? "org.maccontrol.Macfand1.Error.AuthorizationUnavailable" :
+                                                         "org.maccontrol.Macfand1.Error.NotAuthorized",
+                    pending->authorization_unavailable ? "authorization service timed out or failed" :
+                                                         "profile change was not authorized");
             else if (!strcmp(pending->profile, "apple-automatic")) {
                 if (restore_fans(pending->smc) < 0)
                     sd_bus_reply_method_errorf(pending->call, "org.maccontrol.Macfand1.Error.HardwareUnavailable",
@@ -236,7 +250,7 @@ static int method_set_profile(sd_bus_message *m, void *userdata, sd_bus_error *r
     if (r >= 0) r = sd_bus_message_close_container(auth);
     if (r >= 0) r = sd_bus_message_append(auth, "us", 1U, "");
     if (r >= 0) r = sd_bus_call_async(sd_bus_message_get_bus(m), &pending->auth_slot, auth,
-                                      profile_authorized, pending, 30ULL * 1000000ULL);
+                                      profile_authorized, pending, MACFAND_POLKIT_TIMEOUT_USEC);
     sd_bus_message_unref(auth);
     if (r < 0) {
         profile_request_free(pending);
