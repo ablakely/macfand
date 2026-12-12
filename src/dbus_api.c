@@ -3,7 +3,9 @@
 #include <time.h>
 #include <stdint.h>
 #include <stdlib.h>
+#include <signal.h>
 #include <string.h>
+#include <unistd.h>
 #include <systemd/sd-bus.h>
 #include "applesmc.h"
 #include "control.h"
@@ -28,6 +30,7 @@ struct profile_request {
     struct applesmc *smc;
     char sender[256];
     char profile[32];
+    bool reload_request;
     bool authorization_ready;
     bool authorized;
     bool authorization_unavailable;
@@ -110,6 +113,7 @@ static int method_capabilities(sd_bus_message *m, void *userdata, sd_bus_error *
     if (r >= 0) r = sd_bus_message_append(reply, "s", "thermal.emergency-override");
     if (r >= 0) r = sd_bus_message_append(reply, "s", "thermal.history");
     if (r >= 0) r = sd_bus_message_append(reply, "s", "fan.profile-selection");
+    if (r >= 0) r = sd_bus_message_append(reply, "s", "config.reload");
     if (r >= 0) r = sd_bus_message_close_container(reply);
     if (r >= 0) r = sd_bus_send(sd_bus_message_get_bus(m), reply, NULL);
     sd_bus_message_unref(reply);
@@ -206,7 +210,13 @@ static void profile_requests_commit(void)
                                                          "org.maccontrol.Macfand1.Error.NotAuthorized",
                     pending->authorization_unavailable ? "authorization service timed out or failed" :
                                                          "profile change was not authorized");
-            else if (!strcmp(pending->profile, "apple-automatic")) {
+            else if (pending->reload_request) {
+                if (kill(getpid(), SIGHUP) < 0)
+                    sd_bus_reply_method_errorf(pending->call,
+                        "org.maccontrol.Macfand1.Error.Internal", "could not queue configuration reload");
+                else
+                    sd_bus_reply_method_return(pending->call, "b", 1);
+            } else if (!strcmp(pending->profile, "apple-automatic")) {
                 if (restore_fans(pending->smc) < 0)
                     sd_bus_reply_method_errorf(pending->call, "org.maccontrol.Macfand1.Error.HardwareUnavailable",
                                                "could not return every fan to firmware control");
@@ -243,20 +253,10 @@ static int method_get_profiles(sd_bus_message *m, void *userdata, sd_bus_error *
                                       profile_names[3], profile_names[4], profile_names[5]);
 }
 
-static int method_set_profile(sd_bus_message *m, void *userdata, sd_bus_error *ret_error)
+static int authorize_mutation(sd_bus_message *m, void *userdata, const char *profile,
+                              bool reload_request)
 {
-    (void)ret_error;
-    const char *profile = NULL;
-    int r = sd_bus_message_read(m, "s", &profile);
-    if (r < 0 || !profile || strnlen(profile, 32) >= 32)
-        return sd_bus_reply_method_errorf(m, "org.maccontrol.Macfand1.Error.InvalidArgument",
-                                          "profile identifier is invalid");
-    bool supported = false;
-    for (size_t i = 0; i < PROFILE_COUNT; i++)
-        if (!strcmp(profile, profile_names[i])) supported = true;
-    if (!supported)
-        return sd_bus_reply_method_errorf(m, "org.maccontrol.Macfand1.Error.Unsupported",
-                                          "profile is not available on this daemon");
+    int r;
     const char *sender = sd_bus_message_get_sender(m);
     if (!sender || strlen(sender) >= sizeof(((struct profile_request *)0)->sender))
         return sd_bus_reply_method_errorf(m, "org.maccontrol.Macfand1.Error.InvalidArgument",
@@ -278,7 +278,8 @@ static int method_set_profile(sd_bus_message *m, void *userdata, sd_bus_error *r
     profile_requests = pending;
     pending->call = sd_bus_message_ref(m);
     pending->smc = userdata;
-    strcpy(pending->profile, profile);
+    pending->reload_request = reload_request;
+    if (profile) strcpy(pending->profile, profile);
     strcpy(pending->sender, sender);
     r = sd_bus_match_signal(sd_bus_message_get_bus(m), &pending->owner_slot,
         "org.freedesktop.DBus", "/org/freedesktop/DBus", "org.freedesktop.DBus",
@@ -317,6 +318,29 @@ static int method_set_profile(sd_bus_message *m, void *userdata, sd_bus_error *r
                                           "authorization service unavailable");
     }
     return 1;
+}
+
+static int method_set_profile(sd_bus_message *m, void *userdata, sd_bus_error *ret_error)
+{
+    (void)ret_error;
+    const char *profile = NULL;
+    int r = sd_bus_message_read(m, "s", &profile);
+    if (r < 0 || !profile || strnlen(profile, 32) >= 32)
+        return sd_bus_reply_method_errorf(m, "org.maccontrol.Macfand1.Error.InvalidArgument",
+                                          "profile identifier is invalid");
+    bool supported = false;
+    for (size_t i = 0; i < PROFILE_COUNT; i++)
+        if (!strcmp(profile, profile_names[i])) supported = true;
+    if (!supported)
+        return sd_bus_reply_method_errorf(m, "org.maccontrol.Macfand1.Error.Unsupported",
+                                          "profile is not available on this daemon");
+    return authorize_mutation(m, userdata, profile, false);
+}
+
+static int method_request_reload(sd_bus_message *m, void *userdata, sd_bus_error *ret_error)
+{
+    (void)ret_error;
+    return authorize_mutation(m, userdata, NULL, true);
 }
 
 static int method_fans(sd_bus_message *m, void *userdata, sd_bus_error *ret_error)
@@ -457,6 +481,7 @@ static const sd_bus_vtable vtable[] = {
     SD_BUS_METHOD("GetHistory", "", "a(tdbb)", method_history, SD_BUS_VTABLE_UNPRIVILEGED),
     SD_BUS_METHOD("GetProfiles", "", "as", method_get_profiles, SD_BUS_VTABLE_UNPRIVILEGED),
     SD_BUS_METHOD("SetProfile", "s", "s", method_set_profile, SD_BUS_VTABLE_UNPRIVILEGED),
+    SD_BUS_METHOD("RequestReload", "", "b", method_request_reload, SD_BUS_VTABLE_UNPRIVILEGED),
     SD_BUS_VTABLE_END
 };
 

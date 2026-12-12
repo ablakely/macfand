@@ -22,7 +22,7 @@ This document defines boundaries for future work. It does not claim the listed p
 
 `macctl status` should compose independent service snapshots and label their freshness and availability. It must not make a successful `maccontrold` response imply that macfand or a hardware capability exists. JSON output carries a schema version separately from each service API version. A D-Bus disconnect is a transport failure for that snapshot; clients may retry with backoff, but must not take over policy.
 
-Macfand's current API contract is documented in [dbus-interface.md](dbus-interface.md). Initial clients use `GetVersion`, `GetStatus`, `GetCapabilities`, `GetFans`, `GetFanTelemetry`, `GetFanSensors`, `GetSensors`, `GetHistory`, and `GetProfiles`; `SetProfile` is a Polkit-authorized request. `GetFanTelemetry` provides tach validity and age of the last valid sample while preserving the original `GetFans` signature. Clients tolerate additive methods, fields, and unknown capabilities. Loss of the bus or caller process has no effect on cooling.
+Macfand's current API contract is documented in [dbus-interface.md](dbus-interface.md). Initial clients use `GetVersion`, `GetStatus`, `GetCapabilities`, `GetFans`, `GetFanTelemetry`, `GetFanSensors`, `GetSensors`, `GetHistory`, and `GetProfiles`; `SetProfile` and `RequestReload` are Polkit-authorized requests. `GetFanTelemetry` provides tach validity and age of the last valid sample while preserving the original `GetFans` signature. `RequestReload` queues the daemon's existing firmware-restoring HUP reload path. Clients tolerate additive methods, fields, and unknown capabilities. Loss of the bus or caller process has no effect on cooling.
 
 ## maccontrold
 

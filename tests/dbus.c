@@ -8,6 +8,7 @@
 #include <pthread.h>
 #include <stdatomic.h>
 #include <time.h>
+#include <signal.h>
 #include <unistd.h>
 #include <sys/stat.h>
 #include <systemd/sd-bus.h>
@@ -28,8 +29,14 @@ static _Atomic int emergency_state_signals;
 static _Atomic int healthy_state_signals;
 static _Atomic int fan_fault_signals;
 static _Atomic int polkit_emergency_mode;
+static volatile sig_atomic_t reload_signal_seen;
 static sd_bus_message *deferred_policy_calls[8];
 static int deferred_policy_count;
+
+static void test_reload_signal(int sig)
+{
+    if (sig == SIGHUP) reload_signal_seen++;
+}
 
 static int send_policy_reply(sd_bus_message *m)
 {
@@ -147,6 +154,7 @@ static void *serve(void *arg)
 
 int main(void)
 {
+    assert(signal(SIGHUP, test_reload_signal) != SIG_ERR);
     char fixture_dir[] = "/tmp/macfand-dbus-XXXXXX";
     assert(mkdtemp(fixture_dir));
     char fan_mode_path[PATH_MAX], fan_mode_failure[PATH_MAX];
@@ -224,11 +232,12 @@ int main(void)
     assert(sd_bus_call_method(client, "org.maccontrol.Macfand1", "/org/maccontrol/Macfand1",
         "org.maccontrol.Macfand1", "GetCapabilities", NULL, &reply, "") >= 0);
     assert(sd_bus_message_enter_container(reply, 'a', "s") > 0);
-    int freshness_capability = 0;
+    int freshness_capability = 0, reload_capability = 0;
     const char *capability;
     while (sd_bus_message_read(reply, "s", &capability) > 0)
         if (!strcmp(capability, "fan.actual-rpm-freshness")) freshness_capability = 1;
-    assert(freshness_capability);
+        else if (!strcmp(capability, "config.reload")) reload_capability = 1;
+    assert(freshness_capability && reload_capability);
     assert(sd_bus_message_exit_container(reply) > 0);
     sd_bus_message_unref(reply); reply = NULL;
     assert(sd_bus_call_method(client, "org.maccontrol.Macfand1", "/org/maccontrol/Macfand1",
@@ -287,7 +296,20 @@ int main(void)
     atomic_store(&polkit_authorized, 0);
     assert(sd_bus_call_method(client, "org.maccontrol.Macfand1", "/org/maccontrol/Macfand1",
         "org.maccontrol.Macfand1", "SetProfile", NULL, &reply, "s", "apple-automatic") < 0);
+    sd_bus_error reload_auth_error = SD_BUS_ERROR_NULL;
+    assert(sd_bus_call_method(client, "org.maccontrol.Macfand1", "/org/maccontrol/Macfand1",
+        "org.maccontrol.Macfand1", "RequestReload", &reload_auth_error, NULL, "") < 0);
+    assert(reload_auth_error.name && !strcmp(reload_auth_error.name,
+        "org.maccontrol.Macfand1.Error.NotAuthorized"));
+    sd_bus_error_free(&reload_auth_error);
+    assert(reload_signal_seen == 0);
     atomic_store(&polkit_authorized, 1);
+    int reload_requested = 0;
+    assert(sd_bus_call_method(client, "org.maccontrol.Macfand1", "/org/maccontrol/Macfand1",
+        "org.maccontrol.Macfand1", "RequestReload", NULL, &reply, "") >= 0);
+    assert(sd_bus_message_read(reply, "b", &reload_requested) > 0 && reload_requested);
+    sd_bus_message_unref(reply); reply = NULL;
+    assert(reload_signal_seen == 1);
     /* Firmware handoff is both authorized and checked against the synthetic
      * modern applesmc mode attribute. A failed handoff must not publish the
      * requested profile. */
