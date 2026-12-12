@@ -150,6 +150,22 @@ int main(void)
     calc_fan(&smc, cfg);
     assert(smc.fans[0].speed == 6000);
 
+    /* Duplicate labels inside one device are ambiguous as well. */
+    char duplicate_file[PATH_MAX];
+    join_path(duplicate_file, sizeof(duplicate_file), duplicate_cpu, "name");
+    assert(unlink(duplicate_file) == 0);
+    join_path(duplicate_file, sizeof(duplicate_file), duplicate_cpu, "temp1_label");
+    assert(unlink(duplicate_file) == 0);
+    join_path(duplicate_file, sizeof(duplicate_file), duplicate_cpu, "temp1_input");
+    assert(unlink(duplicate_file) == 0);
+    assert(rmdir(duplicate_cpu) == 0);
+    join_path(duplicate_file, sizeof(duplicate_file), retired_cpu, "temp2_label");
+    put(duplicate_file, "Package id 0\n");
+    join_path(duplicate_file, sizeof(duplicate_file), retired_cpu, "temp2_input");
+    put(duplicate_file, "72000\n");
+    read_sensors(&smc, cfg);
+    assert(!cpu->valid);
+
     /* Unknown provider names stay unavailable and fail hot for their fan. */
     strcpy(profile.fanctrl[0].sensors[0], "unknown:package");
     assert(scan_sensors(&smc, cfg) == 0);

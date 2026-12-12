@@ -266,37 +266,44 @@ static int external_hwmon_matches(const struct applesmc *smc, const char *hwmon_
         !strcmp(hwmon_path, smc->path) ||
         !path_join(path, sizeof(path), hwmon_path, "name") ||
         !read_line(path, name, sizeof(name)) || strcmp(name, provider)) return 0;
+    int label_matches = 0;
+    struct sensor selected = {0};
     for (int index = 1; index <= MAXSENSORS; index++) {
         char attr_name[64];
         snprintf(attr_name, sizeof(attr_name), "temp%d_label", index);
         if (!path_join(path, sizeof(path), hwmon_path, attr_name) ||
             !read_line(path, found_label, sizeof(found_label)) || strcmp(found_label, label)) continue;
         snprintf(attr_name, sizeof(attr_name), "temp%d_input", index);
-        if (!path_join(sensor->fname, sizeof(sensor->fname), hwmon_path, attr_name) ||
-            access(sensor->fname, R_OK)) continue;
-        sensor->id = index;
-        strlcpy(sensor->hwmon_path, hwmon_path, sizeof(sensor->hwmon_path));
-        strlcpy(sensor->provider_name, provider, sizeof(sensor->provider_name));
-        struct stat identity;
-        if (stat(hwmon_path, &identity) < 0) {
-            sensor->fname[0] = '\0';
-            continue;
-        }
-        sensor->hwmon_dev = identity.st_dev;
-        sensor->hwmon_ino = identity.st_ino;
-        sensor->hwmon_identity_valid = true;
-        if (!strcmp(provider, "amdgpu") || !strcmp(provider, "radeon")) {
-            sensor->require_runtime_active = true;
-            if (!path_join(sensor->runtime_status_path, sizeof(sensor->runtime_status_path),
-                           hwmon_path, "device/power/runtime_status")) {
-                sensor->fname[0] = '\0';
-                sensor->hwmon_identity_valid = false;
-                continue;
-            }
-        }
-        return 1;
+        if (!path_join(selected.fname, sizeof(selected.fname), hwmon_path, attr_name) ||
+            access(selected.fname, R_OK)) continue;
+        selected.id = index;
+        label_matches++;
+        if (label_matches > 1) return 0;
     }
-    return 0;
+    if (label_matches != 1) return 0;
+    strlcpy(selected.hwmon_path, hwmon_path, sizeof(selected.hwmon_path));
+    strlcpy(selected.provider_name, provider, sizeof(selected.provider_name));
+    struct stat identity;
+    if (stat(hwmon_path, &identity) < 0) return 0;
+    selected.hwmon_dev = identity.st_dev;
+    selected.hwmon_ino = identity.st_ino;
+    selected.hwmon_identity_valid = true;
+    if (!strcmp(provider, "amdgpu") || !strcmp(provider, "radeon")) {
+        selected.require_runtime_active = true;
+        if (!path_join(selected.runtime_status_path, sizeof(selected.runtime_status_path),
+                       hwmon_path, "device/power/runtime_status")) return 0;
+    }
+    sensor->id = selected.id;
+    strlcpy(sensor->fname, selected.fname, sizeof(sensor->fname));
+    strlcpy(sensor->hwmon_path, selected.hwmon_path, sizeof(sensor->hwmon_path));
+    strlcpy(sensor->provider_name, selected.provider_name, sizeof(sensor->provider_name));
+    strlcpy(sensor->runtime_status_path, selected.runtime_status_path,
+            sizeof(sensor->runtime_status_path));
+    sensor->hwmon_dev = selected.hwmon_dev;
+    sensor->hwmon_ino = selected.hwmon_ino;
+    sensor->hwmon_identity_valid = selected.hwmon_identity_valid;
+    sensor->require_runtime_active = selected.require_runtime_active;
+    return 1;
 }
 
 /* Resolve exactly one configured <hwmon name>:<temperature label>. If more
