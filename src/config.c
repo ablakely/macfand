@@ -25,6 +25,22 @@
 #include "config.h"
 #include "control.h"
 
+static int copy_sensor_key(char dst[SENSKEY_MAXLEN], const char *src,
+                           const char keys[][SENSKEY_MAXLEN], int count)
+{
+    if (!src || !*src || strlen(src) >= SENSKEY_MAXLEN) return 0;
+    for (int i = 0; i < count; i++)
+        if (!strcmp(keys[i], src)) return 0;
+    memcpy(dst, src, strlen(src) + 1);
+    return 1;
+}
+
+static int setting_is_sequence(const config_setting_t *setting)
+{
+    int type = config_setting_type(setting);
+    return type == CONFIG_TYPE_ARRAY || type == CONFIG_TYPE_LIST;
+}
+
 struct mfdconfig read_cfg(struct mfdconfig config, char *file)
 {
     int count, n, n2;
@@ -32,6 +48,7 @@ struct mfdconfig read_cfg(struct mfdconfig config, char *file)
     config_setting_t *fan_ctrl, *blacklist, *fansensors;
 
     const char *sensor = NULL;
+    int valid = 1;
     const char *base = NULL;
     
     cf = &cfg;
@@ -151,22 +168,25 @@ struct mfdconfig read_cfg(struct mfdconfig config, char *file)
             fansensors = config_setting_get_member(fanc, "fan_sensors");
             if (fansensors != NULL)
             {
-                config.fanctrl[n].sensor_cnt = min(config_setting_length(fansensors), MAX_TARGETS);
+                if (!setting_is_sequence(fansensors)) valid = 0;
+                int sensor_count = config_setting_length(fansensors);
+                if (sensor_count > MAX_TARGETS ||
+                    (sensor_count == 0 && !config.fanctrl[n].use_avgctrl)) valid = 0;
+                config.fanctrl[n].sensor_cnt = min(sensor_count, MAX_TARGETS);
 
                 for (n2 = 0; n2 < config.fanctrl[n].sensor_cnt; n2++)
                 {
                     sensor = config_setting_get_string_elem(fansensors, n2);
-                    if (sensor != NULL)
-                    {
-                        strlcpy(config.fanctrl[n].sensors[n2], sensor, SENSKEY_MAXLEN);
-                    }
+                    if (!copy_sensor_key(config.fanctrl[n].sensors[n2], sensor,
+                                         config.fanctrl[n].sensors, n2)) valid = 0;
                 }
             }
         }
     }
 
     config_destroy(cf);
-    config.valid = true;
+    config.valid = valid != 0;
+    if (!valid) fprintf(stderr, "Invalid fan sensor group in configuration\n");
     return config;
 }
 
@@ -202,6 +222,7 @@ struct modelProfile *read_profile(struct mfdconfig inscfg, char *modelID)
     const char *base = NULL;
     const char *key;
     const char *sensor = NULL;
+    int valid = 1;
 
     config_init(&cfg);
 
@@ -333,17 +354,21 @@ struct modelProfile *read_profile(struct mfdconfig inscfg, char *modelID)
             fansensors = config_setting_get_member(fanc, "fan_sensors");
             if (fansensors != NULL)
             {
-                fcp[n].sensor_cnt = min(config_setting_length(fansensors), MAX_TARGETS);
+                if (!setting_is_sequence(fansensors)) valid = 0;
+                int sensor_count = config_setting_length(fansensors);
+                if (sensor_count > MAX_TARGETS ||
+                    (sensor_count == 0 && !fcp[n].use_avgctrl)) valid = 0;
+                fcp[n].sensor_cnt = min(sensor_count, MAX_TARGETS);
 
                 for (n2 = 0; n2 < fcp[n].sensor_cnt; n2++)
                 {
                     sensor = config_setting_get_string_elem(fansensors, n2);
-                    if (sensor != NULL)
-                    {
-                        strlcpy(fcp[n].sensors[n2], sensor, SENSKEY_MAXLEN);
-                    }
+                    if (!copy_sensor_key(fcp[n].sensors[n2], sensor,
+                                         fcp[n].sensors, n2)) valid = 0;
                 }
             }
+            if (fcp[n].active && fcp[n].sensor_cnt == 0 && !fcp[n].use_avgctrl)
+                valid = 0;
         }
 
         for (x = 0; x < MAXFANS; x++)
@@ -353,6 +378,12 @@ struct modelProfile *read_profile(struct mfdconfig inscfg, char *modelID)
     }
 
     config_destroy(&cfg);
+    if (!valid) {
+        fprintf(stderr, "Invalid fan sensor group in profile %s\n", modelID);
+        free(tmpprofile->defaultcfg);
+        free(tmpprofile);
+        return NULL;
+    }
     tmpprofile->defaultcfg = defcfg;
     inscfg.profile = tmpprofile;
 

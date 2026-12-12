@@ -34,11 +34,24 @@ int main(int argc, char **argv)
         assert(parsed.rampup_step == 100);
         assert(parsed.temp_hysteresis == 1);
         assert(parsed.history_samples == 12);
-        assert(parsed.fanctrl[0].sensor_cnt == MAX_TARGETS);
-        assert(parsed.fanctrl[0].sensors[0][SENSKEY_MAXLEN-1] == 0);
+        assert(parsed.fanctrl[0].sensor_cnt == 2);
+        assert(!strcmp(parsed.fanctrl[0].sensors[0], "TCXC"));
         free(cfg.modelID); return 0;
     }
+    if (!strcmp(argv[2], "configemptyavg")) {
+        struct mfdconfig parsed = read_cfg(cfg, argv[1]);
+        assert(parsed.valid && parsed.fanctrl[0].sensor_cnt == 0);
+        assert(parsed.fanctrl[0].use_avgctrl);
+        free(cfg.modelID);
+        return 0;
+    }
     if (!strcmp(argv[2], "configbad")) {
+        struct mfdconfig parsed = read_cfg(cfg, argv[1]);
+        assert(!parsed.valid);
+        free(cfg.modelID);
+        return 0;
+    }
+    if (!strcmp(argv[2], "configbadgroup")) {
         struct mfdconfig parsed = read_cfg(cfg, argv[1]);
         assert(!parsed.valid);
         free(cfg.modelID);
@@ -98,13 +111,19 @@ int main(int argc, char **argv)
         free(recovered->defaultcfg); free(recovered); free(cfg.modelID);
         return 0;
     }
-    struct modelProfile *p = read_profile(cfg, argv[2]);
+    int bad_group = !strncmp(argv[2], "badgroup-", 9);
+    struct modelProfile *p = read_profile(cfg, bad_group ? argv[2] + 9 : argv[2]);
     if (!strcmp(argv[2], "limits")) {
         assert(p && p->defaultcfg);
         assert(p->fanctrl[MAXFANS-1].active);
         assert(strlen(p->sensordesc[0].id) == SENSKEY_MAXLEN-1);
         assert(strlen(p->sensordesc[0].desc) == 499);
         free(p->defaultcfg); free(p); free(cfg.modelID); return 0;
+    }
+    if (bad_group) {
+        assert(!p);
+        free(cfg.modelID);
+        return 0;
     }
     if (!strcmp(argv[2], "missing") || !strcmp(argv[2], "malformed") ||
         !strcmp(argv[2], "empty") || !strcmp(argv[2], "unsupported")) {

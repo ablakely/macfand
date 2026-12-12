@@ -99,6 +99,29 @@ int main(int argc, char **argv)
     assert(gpu_sensor && gpu_sensor->valid && gpu_sensor->last_valid_usec > 0);
     uint64_t last_good_gpu_sample = gpu_sensor->last_valid_usec;
     assert(fabsf(smc.fans[0].sensor_avg - 65) < .01);
+
+    /* Independent fans use their configured sensor groups and curve targets. */
+    profile.fanctrl[0].sensor_cnt = 1;
+    strcpy(profile.fanctrl[0].sensors[0], "TCXC");
+    profile.fanctrl[1].sensor_cnt = 1;
+    strcpy(profile.fanctrl[1].sensors[0], "TG0D");
+    profile.fanctrl[1].floor = 50;
+    profile.fanctrl[1].ceiling = 80;
+    profile.fanctrl[1].min_speed = 1000;
+    profile.fanctrl[1].max_speed = 5000;
+    smc.fans[1] = (struct fan){.id=2, .min_rpm=1000, .max_rpm=5000};
+    smc.fan_cnt = 2;
+    read_sensors(&smc, cfg);
+    assert(fabsf(smc.fans[0].sensor_avg - 65) < .01);
+    assert(fabsf(smc.fans[1].sensor_avg - 55) < .01);
+    calc_fan(&smc, cfg);
+    assert(smc.fans[0].speed == 4000);
+    assert(smc.fans[1].speed == 1667);
+    smc.fan_cnt = 1;
+    profile.fanctrl[0].sensor_cnt = 2;
+    strcpy(profile.fanctrl[0].sensors[0], "TCXC");
+    strcpy(profile.fanctrl[0].sensors[1], "TG0D");
+
     inject_eintr_read = 1;
     read_sensors(&smc, cfg);
     assert(!inject_eintr_read && smc.active_sensors == 2); /* EINTR retries the sample read */

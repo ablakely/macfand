@@ -13,9 +13,40 @@ printf 'config: { history_samples = 99; };\n' > "$tmp/profiles/macfand-historyba
 printf 'config: { history_samples = 0; };\n' > "$tmp/profiles/macfand-historyzero.conf"
 printf 'config: { rampup_step = -1; };\n' > "$tmp/profiles/macfand-rampupbad.conf"
 cat > "$tmp/profiles/macfand.conf" <<'EOF'
-    config: { polling_interval = 0; rampdown_deadband = 100; rampdown_step = 250; rampup_step = 100; temp_hysteresis = 1; history_samples = 12; fan_ctrl = ({ fan_sensors = (
-"ABCDEFGHIJKLMNOPQRSTUVWX", "A", "B", "C", "D", "E", "F", "G", "H", "I", "J", "K"); }); };
+    config: { polling_interval = 0; rampdown_deadband = 100; rampdown_step = 250; rampup_step = 100; temp_hysteresis = 1; history_samples = 12; fan_ctrl = ({ fan_sensors = ("TCXC", "TG0D"); }); };
 EOF
+printf 'config: { fan_ctrl = ({ fan_sensors = ("TCXC", "TCXC"); }); };\n' > "$tmp/profiles/macfand-duplicate.conf"
+printf 'config: { fan_ctrl = ({ fan_sensors = ("ABCDEFGHIJKLMNOPQ"); }); };\n' > "$tmp/profiles/macfand-longkey.conf"
+printf 'config: { fan_ctrl = ({ fan_sensors = ("TCXC", "TG0D", "TC0P", "TM0P", "TM8P", "TM8S", "TC0C", "TS0C", "TH0P", "TH1P", "TH2P"); }); };\n' > "$tmp/profiles/macfand-manykeys.conf"
+printf 'config: { fan_ctrl = ({ fan_sensors = (); }); };\n' > "$tmp/profiles/macfand-emptygroup.conf"
+printf 'config: { fan_ctrl = ({ use_avg = true; fan_sensors = (); }); };\n' > "$tmp/profiles/macfand-empty-average.conf"
+printf 'config: { fan_ctrl = ({ fan_sensors = ("TCXC", 7); }); };\n' > "$tmp/profiles/macfand-nonstring.conf"
+printf 'config: { fan_ctrl = ({ use_avg = true; fan_sensors = 3; }); };\n' > "$tmp/profiles/macfand-scalar.conf"
+python3 - "$tmp/profiles" <<'PY'
+import pathlib, sys
+root = pathlib.Path(sys.argv[1])
+groups = {
+    "duplicategroup": '"TCXC", "TCXC"',
+    "longgroupkey": '"ABCDEFGHIJKLMNOPQ"',
+    "manygroupkeys": ', '.join('"T%03d"' % n for n in range(11)),
+    "emptygroup": '',
+    "nonstringgroup": '"TCXC", 7',
+}
+for name, members in groups.items():
+    text = '''profile = { sensor_desc = ({ sensor = "TCXC"; value = "CPU"; });
+fan_desc = ({ num = 1; value = "Fan"; }); };
+presets = { fan_ctrl = ({ use_avg = false; fan_sensors = (%s); }); };
+''' % members
+    (root / (name + '.conf')).write_text(text)
+(root / "missinggroup.conf").write_text('''profile = { sensor_desc = ({ sensor = "TCXC"; value = "CPU"; });
+fan_desc = ({ num = 1; value = "Fan"; }); };
+presets = { fan_ctrl = ({ use_avg = false; }); };
+''')
+(root / "scalargroup.conf").write_text('''profile = { sensor_desc = ({ sensor = "TCXC"; value = "CPU"; });
+fan_desc = ({ num = 1; value = "Fan"; }); };
+presets = { fan_ctrl = ({ use_avg = true; fan_sensors = 3; }); };
+''')
+PY
 python3 - "$tmp/profiles/limits.conf" <<'PY'
 import sys
 p=sys.argv[1]
@@ -23,7 +54,7 @@ with open(p,'w') as f:
     f.write('profile = { sensor_desc = ( { sensor = "' + 'S'*40 + '"; value = "' + 'D'*700 + '"; } ); fan_desc = (')
     f.write(','.join('{ num = %d; value = "Fan %d"; }'%(i+1,i+1) for i in range(24)))
     f.write('); }; presets = { fan_ctrl = (')
-    f.write(','.join('{ floor = 40; ceiling = 80; min_speed = 500; max_speed = 5000; }' for _ in range(24)))
+    f.write(','.join('{ use_avg = true; floor = 40; ceiling = 80; min_speed = 500; max_speed = 5000; }' for _ in range(24)))
     f.write('); };')
 PY
 cc -std=gnu99 -Wall -Wextra -Iinclude ${CFLAGS:-} tests/profile.c tests/fail-calloc.c src/config.c src/util.c -Wl,--wrap=calloc -lconfig -lm ${LDFLAGS:-} -o "$tmp/profile-test"
@@ -31,6 +62,17 @@ for model in missing malformed empty unsupported traversal; do "$tmp/profile-tes
 "$tmp/profile-test" "$tmp/profiles" pathlong
 "$tmp/profile-test" "$tmp/profiles/macfand.conf" config
 "$tmp/profile-test" "$tmp/profiles/macfand-bad.conf" configbad
+for bad in duplicate longkey manykeys emptygroup; do
+    "$tmp/profile-test" "$tmp/profiles/macfand-$bad.conf" configbadgroup
+done
+"$tmp/profile-test" "$tmp/profiles/macfand-empty-average.conf" configemptyavg
+"$tmp/profile-test" "$tmp/profiles/macfand-nonstring.conf" configbadgroup
+"$tmp/profile-test" "$tmp/profiles/macfand-scalar.conf" configbadgroup
+for bad in duplicategroup longgroupkey manygroupkeys emptygroup missinggroup; do
+    "$tmp/profile-test" "$tmp/profiles" "badgroup-$bad"
+done
+"$tmp/profile-test" "$tmp/profiles" badgroup-nonstringgroup
+"$tmp/profile-test" "$tmp/profiles" badgroup-scalargroup
 "$tmp/profile-test" "$tmp/profiles/macfand-hysteresis.conf" confighyst
 "$tmp/profile-test" "$tmp/profiles/macfand-historybad.conf" historybad
 "$tmp/profile-test" "$tmp/profiles/macfand-historyzero.conf" historyzero
