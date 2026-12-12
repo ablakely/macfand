@@ -80,6 +80,26 @@ int main(int argc, char **argv)
     read_sensors(&smc, cfg);
     calc_fan(&smc, cfg);
     assert(smc.fans[0].speed == 2000); /* no inverted below-floor curve */
+    profile.fanctrl[0].floor = 90;
+    profile.fanctrl[0].ceiling = 70;
+    read_sensors(&smc, cfg);
+    calc_fan(&smc, cfg);
+    assert(smc.fans[0].speed == 6000); /* invalid threshold fails hot */
+    profile.fanctrl[0].floor = 50;
+    profile.fanctrl[0].ceiling = 80;
+    profile.fanctrl[0].min_speed = 7000;
+    profile.fanctrl[0].max_speed = 3000;
+    calc_fan(&smc, cfg);
+    assert(smc.fans[0].speed == 6000); /* contradictory RPM request fails hot */
+    profile.fanctrl[0].min_speed = 1000;
+    profile.fanctrl[0].max_speed = 9000;
+    put(argv[1], "temp1_input", "90000\n");
+    put(argv[1], "temp3_input", "90000\n");
+    read_sensors(&smc, cfg);
+    calc_fan(&smc, cfg);
+    assert(smc.fans[0].speed == 6000); /* critical override respects hardware max */
+    put(argv[1], "temp1_input", "40000\n");
+    put(argv[1], "temp3_input", "45000\n");
     restore_fans(&smc);
     assert(get(smc.fans[0].manual_path) == (modern ? 2 : 0));
     assert(!smc.fans[0].manual_owned);

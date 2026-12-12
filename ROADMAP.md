@@ -8,6 +8,8 @@ Working changes under qualification: inline bounded profile strings, improved Ma
 
 Latest verification: clean default build warning-free; optional `WITH_DBUS=0` build succeeds; hwmon fixtures cover legacy/modern control, malformed and invalid temperatures, missing sensor after discovery, failed target write after entering manual mode, and automatic restoration. Both test scripts support ASan+UBSan; runs pass with `ASAN_OPTIONS=detect_leaks=0` (LeakSanitizer faults in this environment). Profile tests cover missing/malformed/empty/unsupported profile, overlong path and strings, config sensor list cap, profile array caps and MacPro5,1. Private D-Bus test passes GetVersion/GetStatus, duplicate name rejection, unknown method, 500 serial calls, client disconnect/reconnect, and four concurrent clients. System bus owner-loss/restart and integrated daemon reconnection remain untested.
 
+Thermal fixture assertions additionally verify inverted threshold and contradictory RPM policy fail hot, critical override reaches the actual validated fixture maximum, and requests exceeding observed hardware min/max stay clamped. `cppcheck`, `clang`, and `scan-build` are not installed on this host.
+
 Optional dependency verification: `make clean && make WITH_DBUS=0` succeeds without libsystemd linkage, followed by the default D-Bus-enabled clean build. Private-bus smoke suite now passes four concurrent clients, client disconnect/reconnect, duplicate name, unknown method and serial traffic. Main-daemon bus restart/reconnect remains untested. The control loop now uses a monotonic sensor deadline and bounds bus wait by remaining poll time; timing under load still needs end-to-end fixture measurement.
 
 ## Issue review
