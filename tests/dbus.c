@@ -339,6 +339,15 @@ int main(void)
     assert(sd_bus_call_method(client, "org.maccontrol.Macfand1", "/org/maccontrol/Macfand1",
         "org.maccontrol.Macfand1", "GetVersion", NULL, &reply, "") >= 0);
     sd_bus_message_unref(reply);
+    sd_bus_error auth_error = SD_BUS_ERROR_NULL;
+    assert(sd_bus_call_method(client, "org.maccontrol.Macfand1", "/org/maccontrol/Macfand1",
+        "org.maccontrol.Macfand1", "SetProfile", &auth_error, NULL, "s", "quiet") < 0);
+    assert(auth_error.name && !strcmp(auth_error.name,
+        "org.maccontrol.Macfand1.Error.AuthorizationUnavailable"));
+    sd_bus_error_free(&auth_error);
+    assert(sd_bus_call_method(client, "org.maccontrol.Macfand1", "/org/maccontrol/Macfand1",
+        "org.maccontrol.Macfand1", "GetStatus", NULL, &reply, "") >= 0);
+    sd_bus_message_unref(reply); /* authority loss does not affect read-only service availability */
     sd_bus_unref(client);
     atomic_store(&server_done, 1);
     pthread_join(thread, NULL);
