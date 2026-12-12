@@ -4,7 +4,7 @@ cd "$(dirname "$0")/.."
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT HUP INT TERM
 mkdir -p "$tmp/profiles"
-cp machines/macpro5,1.conf "$tmp/profiles/"
+cp machines/*.conf "$tmp/profiles/"
 printf 'not a valid config {' > "$tmp/profiles/malformed.conf"
 : > "$tmp/profiles/empty.conf"
 printf 'not a valid config {' > "$tmp/profiles/macfand-bad.conf"
@@ -75,6 +75,10 @@ presets = { fan_ctrl = ({ use_avg = true; fan_sensors = 3; }); };
 ''')
 (root / "longsensordesc.conf").write_text('''profile = { sensor_desc = ({ sensor = "ABCDEFGHIJKLMNOPQ"; value = "CPU"; });
 fan_desc = ({ num = 1; value = "Fan"; }); }; presets = { fan_ctrl = ({ use_avg = true; }); };
+''')
+(root / "duplicatedesc.conf").write_text('''profile = { sensor_desc = ({ sensor = "TCXC"; value = "CPU package"; },
+{ sensor = "TCXC"; value = "CPU diode"; }); fan_desc = ({ num = 1; value = "Fan"; }); };
+presets = { fan_ctrl = ({ use_avg = true; }); };
 ''')
 blacklist = ','.join('"T%03d"' % n for n in range(21))
 (root / "blacklistcount.conf").write_text('''profile = { sensor_desc = ({ sensor = "TCXC"; value = "CPU"; });
@@ -156,6 +160,12 @@ done
 "$tmp/profile-test" "$PWD/macfand.conf" configdefaults
 "$tmp/profile-test" "$tmp/profiles" limits
 "$tmp/profile-test" "$tmp/profiles" macpro5,1
+"$tmp/profile-test" "$tmp/profiles" duplicatedesc
+for profile in machines/*.conf; do
+    model=${profile##*/}
+    model=${model%.conf}
+    "$tmp/profile-test" "$tmp/profiles" "$model"
+done
 "$tmp/profile-test" "$tmp/profiles" alloc-profile
 "$tmp/profile-test" "$tmp/profiles" alloc-default
 echo 'profile tests PASS'

@@ -25,13 +25,19 @@
 #include "config.h"
 #include "control.h"
 
+static int copy_sensor_identifier(char dst[SENSKEY_MAXLEN], const char *src)
+{
+    if (!src || !*src || strlen(src) >= SENSKEY_MAXLEN) return 0;
+    memcpy(dst, src, strlen(src) + 1);
+    return 1;
+}
+
 static int copy_sensor_key(char dst[SENSKEY_MAXLEN], const char *src,
                            const char keys[][SENSKEY_MAXLEN], int count)
 {
-    if (!src || !*src || strlen(src) >= SENSKEY_MAXLEN) return 0;
+    if (!copy_sensor_identifier(dst, src)) return 0;
     for (int i = 0; i < count; i++)
         if (!strcmp(keys[i], src)) return 0;
-    memcpy(dst, src, strlen(src) + 1);
     return 1;
 }
 
@@ -301,7 +307,7 @@ struct modelProfile *read_profile(struct mfdconfig inscfg, char *modelID)
             }
 
             if (!config_setting_lookup_string(sensor_desc, "sensor", &key) ||
-                !copy_sensor_key(sensor_desc_keys[i], key, sensor_desc_keys, i)) valid = 0;
+                !copy_sensor_identifier(sensor_desc_keys[i], key)) valid = 0;
             else strlcpy(tmpprofile->sensordesc[i].id, sensor_desc_keys[i],
                          sizeof(tmpprofile->sensordesc[i].id));
 

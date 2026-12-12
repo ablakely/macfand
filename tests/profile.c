@@ -177,6 +177,12 @@ int main(int argc, char **argv)
         assert(strlen(p->sensordesc[0].desc) == 499);
         free(p->defaultcfg); free(p); free(cfg.modelID); return 0;
     }
+    if (!strcmp(argv[2], "duplicatedesc")) {
+        assert(p && p->defaultcfg);
+        assert(!strcmp(p->sensordesc[0].id, "TCXC"));
+        assert(!strcmp(p->sensordesc[1].id, "TCXC"));
+        free(p->defaultcfg); free(p); free(cfg.modelID); return 0;
+    }
     if (bad_profile) {
         assert(!p);
         free(cfg.modelID);
