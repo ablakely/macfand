@@ -10,6 +10,7 @@
 
 
 #include <limits.h>
+#include <stdint.h>
 #include "config.h"
 
 struct sensor
@@ -21,6 +22,7 @@ struct sensor
     char fname[PATH_MAX];
     float value;
     bool valid;
+    uint64_t last_valid_usec;
 };
 
 struct fan

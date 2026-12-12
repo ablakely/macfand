@@ -16,6 +16,8 @@ Optional dependency verification: `make clean && make WITH_DBUS=0` succeeds with
 
 Read-only API expanded with typed `GetCapabilities`, `GetFans` and `GetSensors` methods. Fan data separates requested target from observed RPM and includes validity and manual-ownership booleans. Typed arrays were checked against signatures in the private-bus integration test. Sensor freshness timestamps and daemon-level bus-restart tests remain open.
 
+Sensor reads now retain a monotonic timestamp for the last valid sample. `GetSensors` reports that sample age in microseconds, with `UINT64_MAX` plus `valid=false` before any valid observation. Private-bus tests check both valid age and unavailable sentinel. Timestamp-based stale-policy thresholds still need configuration and safety review.
+
 ## Issue review
 
 - [#19](https://github.com/ablakely/macfand/issues/19): verified against the upstream applesmc hwmon conversion patch: temperature inputs/labels remain standard, fan output becomes `fanN_target`, manual control becomes `pwmN_enable`, and `fanN_safe` remains a nonstandard extra attribute. Applesmc automatic/manual values are 2/1, matching this candidate. Fixture gaps remain for disappearing attributes, permissions and multiple hwmon devices.

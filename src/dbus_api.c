@@ -1,4 +1,6 @@
 #include <stdio.h>
+#include <time.h>
+#include <stdint.h>
 #include <systemd/sd-bus.h>
 #include "applesmc.h"
 #include "dbus_api.h"
@@ -72,15 +74,19 @@ static int method_sensors(sd_bus_message *m, void *userdata, sd_bus_error *ret_e
     sd_bus_message *reply = NULL;
     int r = sd_bus_message_new_method_return(m, &reply);
     if (r < 0) return r;
-    r = sd_bus_message_open_container(reply, 'a', "(isdb)");
+    struct timespec now = {0};
+    if (clock_gettime(CLOCK_MONOTONIC, &now) < 0) now = (struct timespec){0};
+    uint64_t now_usec = (uint64_t)now.tv_sec * 1000000U + (uint64_t)now.tv_nsec / 1000U;
+    r = sd_bus_message_open_container(reply, 'a', "(isdbt)");
     if (r < 0) {
         sd_bus_message_unref(reply);
         return sd_bus_reply_method_errorf(m, "org.maccontrol.Macfand1.Error.Internal", "could not build sensor reply");
     }
     for (int i = 0; r >= 0 && i < smc->sensor_cnt; i++) {
         struct sensor *s = &smc->sensors[i];
-        r = sd_bus_message_open_container(reply, 'r', "isdb");
-        if (r >= 0) r = sd_bus_message_append(reply, "isdb", s->id, s->key, (double)s->value, s->valid);
+        uint64_t age = s->last_valid_usec && now_usec >= s->last_valid_usec ? now_usec - s->last_valid_usec : UINT64_MAX;
+        r = sd_bus_message_open_container(reply, 'r', "isdbt");
+        if (r >= 0) r = sd_bus_message_append(reply, "isdbt", s->id, s->key, (double)s->value, s->valid, age);
         if (r >= 0) r = sd_bus_message_close_container(reply);
     }
     if (r >= 0) r = sd_bus_message_close_container(reply);
@@ -95,7 +101,7 @@ static const sd_bus_vtable vtable[] = {
     SD_BUS_METHOD("GetStatus", "", "s", method_status, SD_BUS_VTABLE_UNPRIVILEGED),
     SD_BUS_METHOD("GetCapabilities", "", "as", method_capabilities, SD_BUS_VTABLE_UNPRIVILEGED),
     SD_BUS_METHOD("GetFans", "", "a(iiiiibb)", method_fans, SD_BUS_VTABLE_UNPRIVILEGED),
-    SD_BUS_METHOD("GetSensors", "", "a(isdb)", method_sensors, SD_BUS_VTABLE_UNPRIVILEGED),
+    SD_BUS_METHOD("GetSensors", "", "a(isdbt)", method_sensors, SD_BUS_VTABLE_UNPRIVILEGED),
     SD_BUS_VTABLE_END
 };
 

@@ -24,6 +24,7 @@
 
 #include <errno.h>
 #include <ctype.h>
+#include <time.h>
 
 static int path_join(char *out, size_t size, const char *base, const char *name)
 {
@@ -185,6 +186,9 @@ void scan_sensors(struct applesmc *smc, struct mfdconfig cfg)
 
 void read_sensors(struct applesmc *smc, struct mfdconfig cfg)
 {
+    struct timespec now;
+    if (clock_gettime(CLOCK_MONOTONIC, &now) < 0) now = (struct timespec){0};
+    uint64_t sample_usec = (uint64_t)now.tv_sec * 1000000U + (uint64_t)now.tv_nsec / 1000U;
     float sum = 0;
     smc->active_sensors = 0;
     smc->temp_max = NAN;
@@ -194,6 +198,7 @@ void read_sensors(struct applesmc *smc, struct mfdconfig cfg)
         s->valid = !s->blacklisted && read_int(s->fname, &raw) && raw > 0 && raw <= 120000;
         s->value = s->valid ? raw / 1000.0f : NAN;
         if (!s->valid) continue;
+        s->last_valid_usec = sample_usec;
         sum += s->value;
         smc->active_sensors++;
         if (!isfinite(smc->temp_max) || s->value > smc->temp_max)
