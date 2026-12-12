@@ -6,6 +6,7 @@ sh tests/run-profile.sh
 sh tests/run-logger.sh
 sh tests/run-model-detect.sh
 sh tests/run-hwmon.sh
+sh tests/run-external-hwmon.sh
 sh tests/run-discovery-fail.sh
 sh tests/run-dbus.sh
 sh tests/run-daemon-bus.sh

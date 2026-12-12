@@ -69,13 +69,11 @@ cat > "$tmp/profiles/macfand.conf" <<'EOF'
 EOF
 printf 'config: { fan_ctrl = ({ fan_sensors = ("TCXC", "TCXC"); }); };\n' > "$tmp/profiles/macfand-duplicate.conf"
 printf 'config: { fan_ctrl = (7); };\n' > "$tmp/profiles/macfand-fanscalarelem.conf"
-printf 'config: { fan_ctrl = ({ fan_sensors = ("ABCDEFGHIJKLMNOPQ"); }); };\n' > "$tmp/profiles/macfand-longkey.conf"
 printf 'config: { fan_ctrl = ({ fan_sensors = ("TCXC", "TG0D", "TC0P", "TM0P", "TM8P", "TM8S", "TC0C", "TS0C", "TH0P", "TH1P", "TH2P"); }); };\n' > "$tmp/profiles/macfand-manykeys.conf"
 printf 'config: { fan_ctrl = ({ fan_sensors = (); }); };\n' > "$tmp/profiles/macfand-emptygroup.conf"
 printf 'config: { fan_ctrl = ({ use_avg = true; fan_sensors = (); }); };\n' > "$tmp/profiles/macfand-empty-average.conf"
 printf 'config: { fan_ctrl = ({ fan_sensors = ("TCXC", 7); }); };\n' > "$tmp/profiles/macfand-nonstring.conf"
 printf 'config: { fan_ctrl = ({ use_avg = true; fan_sensors = 3; }); };\n' > "$tmp/profiles/macfand-scalar.conf"
-printf 'config: { blacklist = ("ABCDEFGHIJKLMNOPQ"); };\n' > "$tmp/profiles/macfand-longblacklistkey.conf"
 printf 'config: { blacklist = (7); };\n' > "$tmp/profiles/macfand-nonstringblacklist.conf"
 python3 - "$tmp/profiles/macfand-blacklistcount.conf" <<'PY'
 import sys
@@ -85,9 +83,12 @@ PY
 python3 - "$tmp/profiles" <<'PY'
 import pathlib, sys
 root = pathlib.Path(sys.argv[1])
+long_identifier = "A" * 64
+(root / "macfand-longkey.conf").write_text('config: { fan_ctrl = ({ fan_sensors = ("%s"); }); };\n' % long_identifier)
+(root / "macfand-longblacklistkey.conf").write_text('config: { blacklist = ("%s"); };\n' % long_identifier)
 groups = {
     "duplicategroup": '"TCXC", "TCXC"',
-    "longgroupkey": '"ABCDEFGHIJKLMNOPQ"',
+    "longgroupkey": '"%s"' % long_identifier,
     "manygroupkeys": ', '.join('"T%03d"' % n for n in range(11)),
     "emptygroup": '',
     "nonstringgroup": '"TCXC", 7',
@@ -106,9 +107,9 @@ presets = { fan_ctrl = ({ use_avg = false; }); };
 fan_desc = ({ num = 1; value = "Fan"; }); };
 presets = { fan_ctrl = ({ use_avg = true; fan_sensors = 3; }); };
 ''')
-(root / "longsensordesc.conf").write_text('''profile = { sensor_desc = ({ sensor = "ABCDEFGHIJKLMNOPQ"; value = "CPU"; });
+(root / "longsensordesc.conf").write_text('''profile = { sensor_desc = ({ sensor = "%s"; value = "CPU"; });
 fan_desc = ({ num = 1; value = "Fan"; }); }; presets = { fan_ctrl = ({ use_avg = true; }); };
-''')
+''' % long_identifier)
 (root / "duplicatedesc.conf").write_text('''profile = { sensor_desc = ({ sensor = "TCXC"; value = "CPU package"; },
 { sensor = "TCXC"; value = "CPU diode"; }); fan_desc = ({ num = 1; value = "Fan"; }); };
 presets = { fan_ctrl = ({ use_avg = true; }); };
@@ -126,7 +127,7 @@ import pathlib, sys
 p=sys.argv[1]
 root=pathlib.Path(p).parent
 with open(p,'w') as f:
-    f.write('profile = { sensor_desc = ( { sensor = "' + 'S'*15 + '"; value = "' + 'D'*700 + '"; } ); fan_desc = (')
+    f.write('profile = { sensor_desc = ( { sensor = "' + 'S'*63 + '"; value = "' + 'D'*700 + '"; } ); fan_desc = (')
     f.write(','.join('{ num = %d; value = "Fan %d"; }'%(i+1,i+1) for i in range(18)))
     f.write('); }; presets = { fan_ctrl = (')
     f.write(','.join('{ use_avg = true; floor = 40; ceiling = 80; min_speed = 500; max_speed = 5000; }' for _ in range(18)))

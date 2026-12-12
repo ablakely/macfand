@@ -23,8 +23,16 @@ struct sensor
     char key[SENSKEY_MAXLEN];
     char name[50];
     char fname[PATH_MAX];
+    char hwmon_path[PATH_MAX];
+    char provider_name[64];
+    char runtime_status_path[PATH_MAX];
+    dev_t hwmon_dev;
+    ino_t hwmon_ino;
     float value;
     bool valid;
+    bool external_hwmon;
+    bool hwmon_identity_valid;
+    bool require_runtime_active;
     uint64_t last_valid_usec;
 };
 

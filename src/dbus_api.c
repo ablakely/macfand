@@ -177,6 +177,7 @@ static int method_capabilities(sd_bus_message *m, void *userdata, sd_bus_error *
     if (r >= 0) r = sd_bus_message_append(reply, "s", "fan.sensor-groups");
     if (r >= 0) r = sd_bus_message_append(reply, "s", "sensor.temperature");
     if (r >= 0) r = sd_bus_message_append(reply, "s", "sensor.observation-age");
+    if (r >= 0) r = sd_bus_message_append(reply, "s", "sensor.external-hwmon");
     if (r >= 0) r = sd_bus_message_append(reply, "s", "thermal.emergency-override");
     if (r >= 0) r = sd_bus_message_append(reply, "s", "thermal.history");
     if (r >= 0) r = sd_bus_message_append(reply, "s", "fan.profile-selection");

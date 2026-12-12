@@ -35,8 +35,13 @@
 
 static int path_join(char *out, size_t size, const char *base, const char *name)
 {
-    int n = snprintf(out, size, "%s/%s", base, name);
-    return n >= 0 && (size_t)n < size;
+    if (!out || !base || !name || size == 0) return 0;
+    size_t base_len = strlen(base), name_len = strlen(name);
+    if (size < 2 || base_len > size - 2 || name_len > size - base_len - 2) return 0;
+    memcpy(out, base, base_len);
+    out[base_len] = '/';
+    memcpy(out + base_len + 1, name, name_len + 1);
+    return 1;
 }
 
 static int read_int(const char *path, int *out)
@@ -232,9 +237,164 @@ fail:
     return -1;
 }
 
+static int read_line(const char *path, char *out, size_t size)
+{
+    FILE *fp = fopen(path, "r");
+    if (!fp) return 0;
+    int ok = fgets(out, (int)size, fp) != NULL;
+    if (ok && !strchr(out, '\n') && !strchr(out, '\r') && !feof(fp)) ok = 0;
+    if (fclose(fp)) ok = 0;
+    if (!ok) return 0;
+    out[strcspn(out, "\r\n")] = '\0';
+    return 1;
+}
+
+static int external_provider_supported(const char *provider)
+{
+    static const char *const providers[] = {"coretemp", "k10temp", "zenpower", "amdgpu", "radeon"};
+    for (size_t i = 0; i < sizeof(providers) / sizeof(providers[0]); i++)
+        if (!strcmp(provider, providers[i])) return 1;
+    return 0;
+}
+
+static int external_hwmon_matches(const struct applesmc *smc, const char *hwmon_path,
+                                  const char *provider, const char *label,
+                                  struct sensor *sensor)
+{
+    char path[PATH_MAX], name[64], found_label[128];
+    if (!external_provider_supported(provider) || !strcmp(provider, APPLESMC_ID) ||
+        !strcmp(hwmon_path, smc->path) ||
+        !path_join(path, sizeof(path), hwmon_path, "name") ||
+        !read_line(path, name, sizeof(name)) || strcmp(name, provider)) return 0;
+    for (int index = 1; index <= MAXSENSORS; index++) {
+        char attr_name[64];
+        snprintf(attr_name, sizeof(attr_name), "temp%d_label", index);
+        if (!path_join(path, sizeof(path), hwmon_path, attr_name) ||
+            !read_line(path, found_label, sizeof(found_label)) || strcmp(found_label, label)) continue;
+        snprintf(attr_name, sizeof(attr_name), "temp%d_input", index);
+        if (!path_join(sensor->fname, sizeof(sensor->fname), hwmon_path, attr_name) ||
+            access(sensor->fname, R_OK)) continue;
+        sensor->id = index;
+        strlcpy(sensor->hwmon_path, hwmon_path, sizeof(sensor->hwmon_path));
+        strlcpy(sensor->provider_name, provider, sizeof(sensor->provider_name));
+        struct stat identity;
+        if (stat(hwmon_path, &identity) < 0) {
+            sensor->fname[0] = '\0';
+            continue;
+        }
+        sensor->hwmon_dev = identity.st_dev;
+        sensor->hwmon_ino = identity.st_ino;
+        sensor->hwmon_identity_valid = true;
+        if (!strcmp(provider, "amdgpu") || !strcmp(provider, "radeon")) {
+            sensor->require_runtime_active = true;
+            if (!path_join(sensor->runtime_status_path, sizeof(sensor->runtime_status_path),
+                           hwmon_path, "device/power/runtime_status")) {
+                sensor->fname[0] = '\0';
+                sensor->hwmon_identity_valid = false;
+                continue;
+            }
+        }
+        return 1;
+    }
+    return 0;
+}
+
+/* Resolve exactly one configured <hwmon name>:<temperature label>. If more
+ * than one device matches, do not guess which physical source the user meant. */
+static int resolve_external_hwmon(struct applesmc *smc, const char *identifier,
+                                  struct sensor *sensor)
+{
+    const char *colon = strchr(identifier, ':');
+    char provider[SENSKEY_MAXLEN], candidate[PATH_MAX];
+    if (!colon || colon == identifier || !colon[1] ||
+        (size_t)(colon - identifier) >= sizeof(provider)) return 0;
+    memcpy(provider, identifier, (size_t)(colon - identifier));
+    provider[colon - identifier] = '\0';
+    DIR *dir = opendir(HWMON_DIR);
+    if (!dir) return 0;
+    int matches = 0;
+    struct sensor selected = {0};
+    struct dirent *entry;
+    while ((entry = readdir(dir))) {
+        if (strncmp(entry->d_name, "hwmon", 5) ||
+            !path_join(candidate, sizeof(candidate), HWMON_DIR, entry->d_name)) continue;
+        struct sensor found = {0};
+        if (external_hwmon_matches(smc, candidate, provider, colon + 1, &found)) {
+            selected = found;
+            if (++matches > 1) break;
+        }
+    }
+    closedir(dir);
+    if (matches != 1) return 0;
+    sensor->id = selected.id;
+    strlcpy(sensor->fname, selected.fname, sizeof(sensor->fname));
+    strlcpy(sensor->hwmon_path, selected.hwmon_path, sizeof(sensor->hwmon_path));
+    strlcpy(sensor->provider_name, selected.provider_name, sizeof(sensor->provider_name));
+    strlcpy(sensor->runtime_status_path, selected.runtime_status_path,
+            sizeof(sensor->runtime_status_path));
+    sensor->hwmon_dev = selected.hwmon_dev;
+    sensor->hwmon_ino = selected.hwmon_ino;
+    sensor->hwmon_identity_valid = selected.hwmon_identity_valid;
+    sensor->require_runtime_active = selected.require_runtime_active;
+    return 1;
+}
+
+static int external_hwmon_identity_valid(const struct sensor *sensor)
+{
+    struct stat identity;
+    char path[PATH_MAX], provider[64];
+    if (!sensor->hwmon_identity_valid || stat(sensor->hwmon_path, &identity) < 0 ||
+        identity.st_dev != sensor->hwmon_dev || identity.st_ino != sensor->hwmon_ino ||
+        !path_join(path, sizeof(path), sensor->hwmon_path, "name") ||
+        !read_line(path, provider, sizeof(provider)) || strcmp(provider, sensor->provider_name))
+        return 0;
+    return 1;
+}
+
+static int external_gpu_runtime_active(const struct sensor *sensor)
+{
+    char status[32];
+    return !sensor->require_runtime_active ||
+        (sensor->runtime_status_path[0] && read_line(sensor->runtime_status_path, status, sizeof(status)) &&
+         !strcmp(status, "active"));
+}
+
+static int read_external_hwmon(struct applesmc *smc, struct sensor *sensor, int *raw)
+{
+    if (!external_hwmon_identity_valid(sensor)) {
+        struct sensor rebound = {0};
+        strlcpy(rebound.key, sensor->key, sizeof(rebound.key));
+        strlcpy(rebound.name, sensor->name, sizeof(rebound.name));
+        rebound.blacklisted = sensor->blacklisted;
+        rebound.external_hwmon = true;
+        rebound.last_valid_usec = sensor->last_valid_usec;
+        if (!resolve_external_hwmon(smc, sensor->key, &rebound)) {
+            sensor->hwmon_identity_valid = false;
+            return 0;
+        }
+        sensor->id = rebound.id;
+        strlcpy(sensor->fname, rebound.fname, sizeof(sensor->fname));
+        strlcpy(sensor->hwmon_path, rebound.hwmon_path, sizeof(sensor->hwmon_path));
+        strlcpy(sensor->provider_name, rebound.provider_name, sizeof(sensor->provider_name));
+        strlcpy(sensor->runtime_status_path, rebound.runtime_status_path,
+                sizeof(sensor->runtime_status_path));
+        sensor->hwmon_dev = rebound.hwmon_dev;
+        sensor->hwmon_ino = rebound.hwmon_ino;
+        sensor->hwmon_identity_valid = rebound.hwmon_identity_valid;
+        sensor->require_runtime_active = rebound.require_runtime_active;
+    }
+    if (!external_gpu_runtime_active(sensor) || !read_int(sensor->fname, raw)) return 0;
+    return 1;
+}
+
 int scan_sensors(struct applesmc *smc, struct mfdconfig cfg)
 {
+    if (!smc || !smc->sensors || !cfg.profile || !cfg.profile->defaultcfg) {
+        fprintf(stderr, "Cannot scan sensors without initialized hwmon and profile state\n");
+        return -1;
+    }
     smc->sensor_cnt = 0;
+    int discovered_sources = 0;
     for (int i = 1; i <= MAXSENSORS; i++) {
         char path[PATH_MAX], label[64];
         if (!attr(path, smc->path, "temp%d_input", i) || access(path, R_OK)) continue;
@@ -264,8 +424,46 @@ int scan_sensors(struct applesmc *smc, struct mfdconfig cfg)
         printf("%d: %s - %s%s\n", i, s->key, *s->name ? s->name : "???",
                s->blacklisted ? " (ignored)" : "");
         smc->sensor_cnt++;
+        discovered_sources++;
     }
-    if (!smc->sensor_cnt) {
+    for (int fan = 0; fan < smc->fan_cnt; fan++) {
+        const struct fan_ctrl *control = cfg.fanctrl[fan].active &&
+            (cfg.fanctrl[fan].sensor_cnt > 0 || cfg.fanctrl[fan].use_avgctrl)
+                ? &cfg.fanctrl[fan] : &cfg.profile->fanctrl[fan];
+        if (control->use_avgctrl) continue;
+        for (int target = 0; target < control->sensor_cnt && target < MAX_TARGETS; target++) {
+            const char *identifier = control->sensors[target];
+            if (!strchr(identifier, ':')) continue;
+            int present = 0;
+            for (int i = 0; i < smc->sensor_cnt; i++)
+                if (!strcmp(smc->sensors[i].key, identifier)) present = 1;
+            if (present || smc->sensor_cnt >= MAXSENSORS) continue;
+            struct sensor *sensor = &smc->sensors[smc->sensor_cnt];
+            memset(sensor, 0, sizeof(*sensor));
+            sensor->external_hwmon = true;
+            sensor->value = NAN;
+            strlcpy(sensor->key, identifier, sizeof(sensor->key));
+            for (int j = 0; j < cfg.blacklist_cnt; j++)
+                if (!strcmp(sensor->key, cfg.blacklist[j])) sensor->blacklisted = true;
+            for (int j = 0; j < cfg.profile->defaultcfg->blacklist_cnt; j++)
+                if (!strcmp(sensor->key, cfg.profile->defaultcfg->blacklist[j])) sensor->blacklisted = true;
+            for (int j = 0; j < MAXSENSORS; j++)
+                if (cfg.profile->sensordesc[j].id[0] &&
+                    !strcmp(sensor->key, cfg.profile->sensordesc[j].id)) {
+                    strlcpy(sensor->name, cfg.profile->sensordesc[j].desc, sizeof(sensor->name));
+                    break;
+                }
+            if (resolve_external_hwmon(smc, identifier, sensor)) {
+                discovered_sources++;
+                printf("External sensor %s - %s%s\n", sensor->key,
+                       *sensor->name ? sensor->name : "???", sensor->blacklisted ? " (ignored)" : "");
+            } else {
+                printf("External sensor %s unavailable; mapped fans will fail hot\n", sensor->key);
+            }
+            smc->sensor_cnt++;
+        }
+    }
+    if (!discovered_sources) {
         fprintf(stderr, "No sensors detected\n");
         return -1;
     }
@@ -286,7 +484,8 @@ void read_sensors(struct applesmc *smc, struct mfdconfig cfg)
     for (int i = 0; i < smc->sensor_cnt; i++) {
         struct sensor *s = &smc->sensors[i];
         int raw;
-        s->valid = !s->blacklisted && read_int(s->fname, &raw) && raw > 0 && raw <= 120000;
+        int read_ok = s->external_hwmon ? read_external_hwmon(smc, s, &raw) : read_int(s->fname, &raw);
+        s->valid = !s->blacklisted && read_ok && raw > 0 && raw <= 120000;
         s->value = s->valid ? raw / 1000.0f : NAN;
         if (!s->valid) continue;
         if (timestamp_valid) s->last_valid_usec = sample_usec;

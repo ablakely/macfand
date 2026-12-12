@@ -16,7 +16,7 @@
 #define HWMON_DIR		"/sys/class/hwmon"
 #endif
 #define APPLESMC_ID		"applesmc"
-#define SENSKEY_MAXLEN	16
+#define SENSKEY_MAXLEN	64
 #define MAXFANS         18
 #define MAXSENSORS      100
 #define MAX_HISTORY_SAMPLES 60

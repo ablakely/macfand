@@ -298,7 +298,8 @@ int main(void)
     assert(sd_bus_message_enter_container(reply, 'a', "s") > 0);
     const char *expected_capabilities[] = {
         "fan.control", "fan.actual-rpm", "fan.actual-rpm-freshness", "fan.sensor-groups",
-        "sensor.temperature", "sensor.observation-age", "thermal.emergency-override",
+        "sensor.temperature", "sensor.observation-age", "sensor.external-hwmon",
+        "thermal.emergency-override",
         "thermal.history", "fan.profile-selection", "config.reload", "fan.diagnostic-events"
     };
     bool found_capabilities[sizeof(expected_capabilities) / sizeof(expected_capabilities[0])] = {0};
