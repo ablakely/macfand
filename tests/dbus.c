@@ -624,11 +624,13 @@ int main(void)
     assert(sd_bus_message_exit_container(reply) > 0);
     assert(sd_bus_message_enter_container(reply, 'r', "isdbt") > 0);
     assert(sd_bus_message_read(reply, "isdbt", &sensor_id, &sensor_key, &temperature, &valid, &age) > 0);
-    assert(sensor_id == 3 && !valid && age > 0 && age < UINT64_MAX); /* stale last-good sample stays aged */
+    assert(sensor_id == 3 && !valid && isnan(temperature) && age > 0 && age < UINT64_MAX);
+    /* unavailable stale data remains nonnumeric while last-good age stays visible */
     assert(sd_bus_message_exit_container(reply) > 0);
     assert(sd_bus_message_enter_container(reply, 'r', "isdbt") > 0);
     assert(sd_bus_message_read(reply, "isdbt", &sensor_id, &sensor_key, &temperature, &valid, &age) > 0);
-    assert(sensor_id == 4 && !valid && age == UINT64_MAX); /* never had a valid sample */
+    assert(sensor_id == 4 && !valid && isnan(temperature) && age == UINT64_MAX);
+    /* never-valid sensor is unavailable, not zero degrees */
     sd_bus_message_unref(reply); reply = NULL;
     assert(sd_bus_call_method(client, "org.maccontrol.Macfand1", "/org/maccontrol/Macfand1",
         "org.maccontrol.Macfand1", "GetHistory", NULL, &reply, "") >= 0);
