@@ -249,6 +249,12 @@ int main(void)
     assert(strstr(status, "\"model_id\":null"));
     assert(strstr(status, "\"profile_model_id\":\"macbookpro11,5\""));
     sd_bus_message_unref(reply); reply = NULL;
+    strlcpy(smc.detected_model_id, "Model\"\\Line\nBreak", sizeof(smc.detected_model_id));
+    assert(sd_bus_call_method(client, "org.maccontrol.Macfand1", "/org/maccontrol/Macfand1",
+        "org.maccontrol.Macfand1", "GetStatus", NULL, &reply, "") >= 0);
+    assert(sd_bus_message_read(reply, "s", &status) > 0);
+    assert(strstr(status, "\"model_id\":\"Model\\\"\\\\Line\\u000aBreak\""));
+    sd_bus_message_unref(reply); reply = NULL;
     strlcpy(smc.detected_model_id, "MacBookPro11,5", sizeof(smc.detected_model_id));
 
     const char *methods[] = {"GetCapabilities", "GetFans", "GetFanTelemetry", "GetFanSensors", "GetSensors", "GetHistory"};

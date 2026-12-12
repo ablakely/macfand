@@ -71,6 +71,32 @@ static const char *fault_reason_name(enum macfand_control_fault_reason reason)
     }
 }
 
+static int json_quote(char *dst, size_t size, const char *src)
+{
+    static const char hex[] = "0123456789abcdef";
+    size_t used = 0;
+    if (!size) return -1;
+    dst[used++] = '"';
+    for (const unsigned char *p = (const unsigned char *)src; *p; p++) {
+        char escaped[6];
+        const char *text = escaped;
+        size_t len = 1;
+        if (*p == '"' || *p == '\\') {
+            escaped[0] = '\\'; escaped[1] = (char)*p; len = 2;
+        } else if (*p < 0x20) {
+            escaped[0] = '\\'; escaped[1] = 'u'; escaped[2] = '0'; escaped[3] = '0';
+            escaped[4] = hex[*p >> 4]; escaped[5] = hex[*p & 0xf]; len = 6;
+        } else escaped[0] = (char)*p;
+        if (len >= size - used) return -1;
+        memcpy(dst + used, text, len);
+        used += len;
+    }
+    if (used + 2 > size) return -1;
+    dst[used++] = '"';
+    dst[used] = '\0';
+    return 0;
+}
+
 void macfand_bus_publish_state(sd_bus *bus, const struct applesmc *smc)
 {
     if (!bus || !smc) return;
@@ -108,16 +134,18 @@ static int method_status(sd_bus_message *m, void *userdata, sd_bus_error *ret_er
 {
     (void)ret_error;
     const struct applesmc *smc = userdata;
-    char json[512], temp[32], model[72];
+    char json[1024], temp[32], model[390], profile_model[198];
     if (smc->active_sensors) snprintf(temp, sizeof(temp), "%.2f", smc->temp_max);
     else snprintf(temp, sizeof(temp), "null");
-    if (smc->detected_model_id[0])
-        snprintf(model, sizeof(model), "\"%s\"", smc->detected_model_id);
-    else
-        snprintf(model, sizeof(model), "null");
+    if (smc->detected_model_id[0]) {
+        if (json_quote(model, sizeof(model), smc->detected_model_id) < 0)
+            return sd_bus_reply_method_errorf(m, "org.maccontrol.Macfand1.Error.Internal", "model identifier is too long");
+    } else snprintf(model, sizeof(model), "null");
+    if (json_quote(profile_model, sizeof(profile_model), smc->profile_model_id) < 0)
+        return sd_bus_reply_method_errorf(m, "org.maccontrol.Macfand1.Error.Internal", "profile model identifier is too long");
     int n = snprintf(json, sizeof(json),
-        "{\"model_id\":%s,\"profile_model_id\":\"%s\",\"fan_count\":%d,\"sensor_count\":%d,\"active_sensors\":%d,\"temperature_max_c\":%s,\"emergency_temp_c\":%d,\"emergency\":%s,\"control_fault\":%s,\"control_fault_fan_id\":%d,\"control_fault_reason\":\"%s\",\"profile\":\"%s\"}",
-        model, smc->profile_model_id, smc->fan_cnt, smc->sensor_cnt, smc->active_sensors, temp,
+        "{\"model_id\":%s,\"profile_model_id\":%s,\"fan_count\":%d,\"sensor_count\":%d,\"active_sensors\":%d,\"temperature_max_c\":%s,\"emergency_temp_c\":%d,\"emergency\":%s,\"control_fault\":%s,\"control_fault_fan_id\":%d,\"control_fault_reason\":\"%s\",\"profile\":\"%s\"}",
+        model, profile_model, smc->fan_cnt, smc->sensor_cnt, smc->active_sensors, temp,
         smc->emergency_temp,
         smc->emergency ? "true" : "false",
         smc->control_fault ? "true" : "false",
