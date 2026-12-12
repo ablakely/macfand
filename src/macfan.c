@@ -326,11 +326,7 @@ int main(int argc, char *argv[])
 #ifdef WITH_DBUS
     macfand_bus_close(bus);
 #endif
-    if (lock_fd != -1)
-    {
-        close(lock_fd);
-        unlink(PID_FILE);
-    }
+    cleanup_startup();
 
     printf("Exiting.\n");
     return exit_status;
