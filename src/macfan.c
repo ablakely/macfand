@@ -28,7 +28,9 @@
 #include "applesmc.h"
 #include "dbus_api.h"
 
+#ifndef PID_FILE
 #define PID_FILE	"/var/run/macfand.pid"
+#endif
 #define LOG_FILE	"/var/log/macfand.log"
 #ifndef CFG_FILE
 #define CFG_FILE	"/etc/macfand.conf"
@@ -74,12 +76,14 @@ void daemonize()
     chdir("/");
 
     lock_fd = open(PID_FILE, O_RDWR | O_CREAT, 0640);
-    if (lock_fd < 0) exit(1);
-    if (lockf(lock_fd, F_TLOCK, 0) < 0) exit(0);
-
-    char str[32];
-    sprintf(str, "%d\n", getpid());
-    write(lock_fd, str, strlen(str));
+    if (lock_fd < 0 || lockf(lock_fd, F_TLOCK, 0) < 0) {
+        perror("macfand instance lock");
+        exit(EXIT_FAILURE);
+    }
+    if (ftruncate(lock_fd, 0) < 0 || dprintf(lock_fd, "%ld\n", (long)getpid()) < 0) {
+        perror("macfand pid file");
+        exit(EXIT_FAILURE);
+    }
 }
 
 void usage()
@@ -133,6 +137,19 @@ int main(int argc, char *argv[])
     }
 
     if (daemon) daemonize();
+    else {
+        lock_fd = open(PID_FILE, O_RDWR | O_CREAT, 0640);
+        if (lock_fd < 0 || lockf(lock_fd, F_TLOCK, 0) < 0) {
+            perror("macfand instance lock");
+            return EXIT_FAILURE;
+        }
+        if (ftruncate(lock_fd, 0) < 0 || dprintf(lock_fd, "%ld\n", (long)getpid()) < 0) {
+            perror("macfand pid file");
+            close(lock_fd);
+            lock_fd = -1;
+            return EXIT_FAILURE;
+        }
+    }
 
     cf = read_cfg(cf, CFG_FILE);
 

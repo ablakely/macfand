@@ -33,8 +33,11 @@ EOF
 
 cc -std=gnu99 -Wall -Wextra -Iinclude -DWITH_DBUS \
     "-DHWMON_DIR=\"$hw\"" "-DCFG_FILE=\"$tmp/macfand.conf\"" \
+    "-DPID_FILE=\"$tmp/macfand.pid\"" \
     src/applesmc.c src/config.c src/control.c src/dbus_api.c src/logger.c \
     src/macfan.c src/util.c -lconfig -lm $(pkg-config --cflags --libs libsystemd) -o "$tmp/macfand-test"
+cc -std=gnu99 -Wall -Wextra $(pkg-config --cflags libsystemd) tests/dbus-flood.c \
+    $(pkg-config --libs libsystemd) -o "$tmp/dbus-flood"
 
 start_bus() {
     dbus-daemon --session --address="unix:path=$tmp/bus" --nofork >"$tmp/bus.log" 2>&1 &
@@ -58,6 +61,25 @@ until call_version 2>/dev/null; do
     [ "$i" -lt 100 ] || { cat "$tmp/macfand.log" >&2; exit 1; }
     sleep 0.05; i=$((i+1))
 done
+
+if DBUS_SYSTEM_BUS_ADDRESS="unix:path=$tmp/bus" "$tmp/macfand-test" -n -d >"$tmp/duplicate.log" 2>&1; then
+    echo 'duplicate foreground daemon unexpectedly acquired ownership' >&2
+    exit 1
+fi
+
+# Saturate service dispatch while verifying that thermal deadlines still run.
+DBUS_SYSTEM_BUS_ADDRESS="unix:path=$tmp/bus" "$tmp/dbus-flood" 2000 & flood1=$!
+DBUS_SYSTEM_BUS_ADDRESS="unix:path=$tmp/bus" "$tmp/dbus-flood" 2000 & flood2=$!
+DBUS_SYSTEM_BUS_ADDRESS="unix:path=$tmp/bus" "$tmp/dbus-flood" 2000 & flood3=$!
+DBUS_SYSTEM_BUS_ADDRESS="unix:path=$tmp/bus" "$tmp/dbus-flood" 2000 & flood4=$!
+printf '70000\n' > "$hw/hwmon0/temp1_input"
+i=0
+while [ "$(cat "$hw/hwmon0/fan1_target")" -ne 3000 ]; do
+    kill -0 "$daemonpid"
+    [ "$i" -lt 60 ] || { echo 'thermal control deadline starved under D-Bus traffic' >&2; exit 1; }
+    sleep 0.05; i=$((i+1))
+done
+wait "$flood1"; wait "$flood2"; wait "$flood3"; wait "$flood4"
 
 kill "$buspid"
 wait "$buspid" 2>/dev/null || true

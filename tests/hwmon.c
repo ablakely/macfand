@@ -126,6 +126,17 @@ int main(int argc, char **argv)
     assert(get(smc.fans[0].manual_path) == (modern ? 2 : 0));
     assert(rmdir(smc.fans[0].out_path) == 0);
 
+    /* /dev/full accepts open but fails writes, exercising a post-acquisition I/O error. */
+    if (access("/dev/full", W_OK) == 0) {
+        put(argv[1], modern ? "fan1_target" : "fan1_output", "2000\n");
+        assert(unlink(smc.fans[0].out_path) == 0);
+        assert(symlink("/dev/full", smc.fans[0].out_path) == 0);
+        assert(set_fan(&smc, cfg) < 0);
+        assert(get(smc.fans[0].manual_path) == (modern ? 2 : 0));
+        assert(unlink(smc.fans[0].out_path) == 0);
+        put(argv[1], modern ? "fan1_target" : "fan1_output", "2000\n");
+    }
+
     /* If acquisition of a later fan fails, earlier fans are restored. */
     char fan2_mode[PATH_MAX], fan2_target[PATH_MAX];
     put(argv[1], modern ? "fan1_target" : "fan1_output", "2000\n");

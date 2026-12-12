@@ -2,7 +2,7 @@
 
 ## Current checkpoint
 
-Branch: `dev-applesmc-hwmon-safety`, checkpoint `47a6b72` pushed. Follow-up control lifecycle and D-Bus traffic work is in progress; `master` is unchanged.
+Branch: `dev-applesmc-hwmon-safety`, checkpoint `91c5c23` pushed. Foreground single-instance ownership and D-Bus deadline stress qualification are now in progress; `master` is unchanged.
 
 Candidate now has synthetic qualification only. It has not been activated against physical fans. The active physical cooling service remains mbpfan. No kernel or production hardware state has been modified.
 
@@ -13,6 +13,8 @@ Latest local rerun after discovery API changes: clean D-Bus-enabled and `WITH_DB
 Control failure handling now returns an error instead of calling `exit()` inside `set_fan`; the main loop stops promptly and uses orderly cleanup/restoration. The failed-target-write fixture verifies automatic mode restoration without forking or terminating the test process. D-Bus integration now exercises the production bounded-dispatch helper under four concurrent clients (4,000 requests), 2,000 serial requests, malformed arguments, unknown methods, service reconnect, and private bus restart. Both private-bus suites pass. Physical fan controls were not accessed; mbpfan remains active.
 
 Latest synthetic failure injection now covers two fans and partial acquisition: when a later fan's mode control fails, earlier acquired fans are restored. `restore_fans` returns an error and preserves manual ownership when restoration fails; logs identify the fan and explicitly report incomplete firmware restoration. Legacy and modern fixture tests pass normally and under ASan/UBSan. This confirms that process-level rollback can be attempted and reported, not that it can recover hardware when the kernel/device rejects the restore write.
+
+Additional hwmon failure injection points the synthetic target at `/dev/full`, proving that a target write error after manual acquisition restores automatic mode in both legacy and modern fixtures. The end-to-end private-bus daemon test now runs four clients issuing 8,000 status calls while a temperature change requires emergency-target recalculation; target changes to the validated synthetic maximum within a three-second test bound. This verifies deadline progress under the tested load, not a general worst-case latency guarantee. Foreground mode now holds the same advisory PID lock as daemon mode; the synthetic daemon test confirms duplicate foreground startup is rejected. Physical controls were not touched.
 
 Profile regression suite now also verifies malformed top-level configuration exits with failure, both normally and under ASan/UBSan.
 
@@ -102,7 +104,7 @@ Preserve `macfand-git`; audit PKGBUILD backup behavior, standard `/usr` paths, s
 
 1. Add deterministic permission/error injection for sensor reads and control writes, including short writes and disappearance; current synthetic fixtures inject open failures through directory substitution but do not emulate every sysfs errno.
 2. Add sensor age thresholds and verify stale samples fail hot using synthetic monotonic-clock fixtures.
-3. Measure control-deadline jitter during sustained D-Bus traffic; current stress test verifies bounded dispatch behavior and successful service responsiveness only.
+3. Instrument precise control-deadline jitter during sustained D-Bus traffic and extend the test to repeated deadline periods; current test verifies target progress under its bounded load only.
 4. Implement bounded asynchronous Polkit authorization for validated profile selection; no arbitrary fan targets or sysfs writes.
 5. Implement capability-aware named thermal policies and explicit hysteresis, preserving immediate emergency override.
 6. Continue lifecycle/concurrency audit, then package/policy qualification and remaining MacControl contracts.
