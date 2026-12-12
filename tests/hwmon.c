@@ -97,6 +97,16 @@ int main(int argc, char **argv)
     put(argv[1], "fan1_input", "7000\n");
     read_sensors(&smc, cfg);
     assert(!smc.fans[0].actual_valid && smc.fans[0].actual_rpm == 7000);
+    put(argv[1], "fan1_input", "not-a-number\n");
+    read_sensors(&smc, cfg);
+    assert(!smc.fans[0].actual_valid);
+    put(argv[1], "fan1_input", "2000\n");
+    read_sensors(&smc, cfg);
+    char fan_input[PATH_MAX];
+    snprintf(fan_input, sizeof(fan_input), "%s/fan1_input", argv[1]);
+    assert(unlink(fan_input) == 0);
+    read_sensors(&smc, cfg);
+    assert(!smc.fans[0].actual_valid);
     put(argv[1], "fan1_input", "2000\n");
     read_sensors(&smc, cfg);
     struct sensor *gpu_sensor = NULL;
