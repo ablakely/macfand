@@ -10,6 +10,16 @@ This document defines boundaries for future work. It does not claim the listed p
 - Kernel drivers remain authoritative for device operations. Daemons coordinate standard interfaces and report their limitations.
 - `linux-crackbook` remains a separate kernel project. Ordinary MacControl packages build and run on standard distributions.
 
+## Future macfand sensor-provider boundary
+
+The current macfand backend consumes sensors discovered through its selected applesmc hwmon device and configured sensor labels. It does not accept arbitrary filesystem paths or external hwmon namespaces. Future CPU-core, GPU, battery, or power-supply providers must resolve a configured stable logical ID to a discovered device/attribute pair and capture the device identity at discovery; a recycled `hwmonN` path must never be trusted for subsequent reads.
+
+Each provider reports source type, stable sensor ID, human label, units, raw-range/plausibility policy, observation-validity, and monotonic last-good age. Unknown sources and missing attributes remain unavailable; they are never represented as zero. A fan curve binds to logical sensor IDs or explicit sensor groups, not an unchecked sysfs path. Required group failure keeps the existing fail-hot policy for that fan, while unrelated fan groups remain independently evaluated.
+
+Providers must declare whether reads can wake or resume hardware. In particular, a GPU sensor must check the driver's runtime state without reading the temperature first; if the GPU is runtime-suspended, report the GPU observation unavailable and do not wake it for telemetry. When active, the provider should capture path/device identity and recheck it before using a recycled path. If the driver offers no reliable non-waking availability indication, that source stays unsupported. D-Bus reads consume the daemon's cache only and never perform provider I/O.
+
+This is a design contract, not implemented external-sensor support. It does not validate `macsmc_hwmon`, T2 behavior, SMC key meaning, or any model's hardware limits. A synthetic provider must exercise renumbering, removal, runtime-suspended state, malformed input, timeout/freshness, and per-fan group isolation before an implementation is considered. Physical sensor identity and thermal behavior still require per-model qualification.
+
 ## Service ownership and client contracts
 
 | Operation | Owner | Client path | Failure representation |
