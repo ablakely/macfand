@@ -334,36 +334,53 @@ int main(void)
     assert(strstr(status, "\"profile\":\"configured\""));
     sd_bus_message_unref(reply); reply = NULL;
 
-    /* Hold eight policy decisions; the ninth profile mutation must fail Busy. */
+    /* Enforce four pending requests per sender and eight daemon-wide. */
     struct profile_reply_tracker tracker = {0};
+    sd_bus *second_client = NULL;
+    sd_bus *third_client = NULL;
+    assert(sd_bus_open_system(&second_client) >= 0);
+    assert(sd_bus_open_system(&third_client) >= 0);
     atomic_store(&polkit_hold, 1);
-    for (int i = 0; i < 9; i++) {
+    for (int i = 0; i < 10; i++) {
+        sd_bus *request_bus = i < 5 ? client : i < 9 ? second_client : third_client;
         sd_bus_message *profile_call = NULL;
-        assert(sd_bus_message_new_method_call(client, &profile_call, "org.maccontrol.Macfand1",
+        assert(sd_bus_message_new_method_call(request_bus, &profile_call, "org.maccontrol.Macfand1",
             "/org/maccontrol/Macfand1", "org.maccontrol.Macfand1", "SetProfile") >= 0);
         assert(sd_bus_message_append(profile_call, "s", "configured") >= 0);
-        assert(sd_bus_call_async(client, NULL, profile_call, profile_reply, &tracker,
+        assert(sd_bus_call_async(request_bus, NULL, profile_call, profile_reply, &tracker,
                                  30ULL * 1000000ULL) >= 0);
         sd_bus_message_unref(profile_call);
     }
     assert(sd_bus_flush(client) >= 0);
+    assert(sd_bus_flush(second_client) >= 0);
+    assert(sd_bus_flush(third_client) >= 0);
     for (int i = 0; i < 1000 &&
-         (atomic_load(&deferred_policy_count_public) < 8 || atomic_load(&tracker.busy_errors) < 1); i++) {
+         (atomic_load(&deferred_policy_count_public) < 8 || atomic_load(&tracker.busy_errors) < 2); i++) {
         int processed = sd_bus_process(client, NULL);
+        assert(processed >= 0);
+        processed = sd_bus_process(second_client, NULL);
+        assert(processed >= 0);
+        processed = sd_bus_process(third_client, NULL);
         assert(processed >= 0);
         if (!processed) sd_bus_wait(client, 10000);
     }
     assert(atomic_load(&deferred_policy_count_public) == 8);
-    assert(atomic_load(&tracker.busy_errors) == 1);
+    assert(atomic_load(&tracker.busy_errors) == 2);
     atomic_store(&polkit_hold, 0);
     atomic_store(&release_policy_calls, 1);
-    for (int i = 0; i < 2000 && atomic_load(&tracker.replies) < 9; i++) {
+    for (int i = 0; i < 2000 && atomic_load(&tracker.replies) < 10; i++) {
         int processed = sd_bus_process(client, NULL);
+        assert(processed >= 0);
+        processed = sd_bus_process(second_client, NULL);
+        assert(processed >= 0);
+        processed = sd_bus_process(third_client, NULL);
         assert(processed >= 0);
         if (!processed) sd_bus_wait(client, 10000);
     }
-    assert(atomic_load(&tracker.replies) == 9);
-    assert(atomic_load(&tracker.busy_errors) == 1);
+    assert(atomic_load(&tracker.replies) == 10);
+    assert(atomic_load(&tracker.busy_errors) == 2);
+    sd_bus_unref(second_client);
+    sd_bus_unref(third_client);
 
 #ifdef MACFAND_TEST_AUTH_TIMEOUT
     /* Hold the fake PolicyKit reply past the short test timeout. */

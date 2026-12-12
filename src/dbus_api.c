@@ -14,6 +14,8 @@
 #define INTERFACE "org.maccontrol.Macfand1"
 #define POLKIT_ACTION "org.maccontrol.macfand.manage"
 #define PROFILE_COUNT 6
+#define MAX_PENDING_PROFILE_REQUESTS 8
+#define MAX_PENDING_PROFILE_REQUESTS_PER_SENDER 4
 #ifndef MACFAND_POLKIT_TIMEOUT_USEC
 #define MACFAND_POLKIT_TIMEOUT_USEC (30ULL * 1000000ULL)
 #endif
@@ -252,7 +254,15 @@ static int method_set_profile(sd_bus_message *m, void *userdata, sd_bus_error *r
     if (!supported)
         return sd_bus_reply_method_errorf(m, "org.maccontrol.Macfand1.Error.Unsupported",
                                           "profile is not available on this daemon");
-    if (pending_profile_requests >= 8)
+    const char *sender = sd_bus_message_get_sender(m);
+    if (!sender || strlen(sender) >= sizeof(((struct profile_request *)0)->sender))
+        return sd_bus_reply_method_errorf(m, "org.maccontrol.Macfand1.Error.InvalidArgument",
+                                          "caller identity is unavailable");
+    unsigned sender_pending = 0;
+    for (struct profile_request *request = profile_requests; request; request = request->next)
+        if (!strcmp(request->sender, sender)) sender_pending++;
+    if (sender_pending >= MAX_PENDING_PROFILE_REQUESTS_PER_SENDER ||
+        pending_profile_requests >= MAX_PENDING_PROFILE_REQUESTS)
         return sd_bus_reply_method_errorf(m, "org.maccontrol.Macfand1.Error.Busy",
                                           "too many profile authorizations are pending");
 
@@ -266,12 +276,6 @@ static int method_set_profile(sd_bus_message *m, void *userdata, sd_bus_error *r
     pending->call = sd_bus_message_ref(m);
     pending->smc = userdata;
     strcpy(pending->profile, profile);
-    const char *sender = sd_bus_message_get_sender(m);
-    if (!sender || strlen(sender) >= sizeof(pending->sender)) {
-        profile_request_free(pending);
-        return sd_bus_reply_method_errorf(m, "org.maccontrol.Macfand1.Error.InvalidArgument",
-                                          "caller identity is unavailable");
-    }
     strcpy(pending->sender, sender);
     r = sd_bus_match_signal(sd_bus_message_get_bus(m), &pending->owner_slot,
         "org.freedesktop.DBus", "/org/freedesktop/DBus", "org.freedesktop.DBus",
