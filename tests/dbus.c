@@ -1,11 +1,15 @@
+#define _GNU_SOURCE
+#define _XOPEN_SOURCE 700
 #include <string.h>
 #include <math.h>
 #include <assert.h>
 #include <stdio.h>
+#include <stdlib.h>
 #include <pthread.h>
 #include <stdatomic.h>
 #include <time.h>
 #include <unistd.h>
+#include <sys/stat.h>
 #include <systemd/sd-bus.h>
 #include "applesmc.h"
 #include "dbus_api.h"
@@ -143,6 +147,13 @@ static void *serve(void *arg)
 
 int main(void)
 {
+    char fixture_dir[] = "/tmp/macfand-dbus-XXXXXX";
+    assert(mkdtemp(fixture_dir));
+    char fan_mode_path[PATH_MAX], fan_mode_failure[PATH_MAX];
+    snprintf(fan_mode_path, sizeof(fan_mode_path), "%s/pwm1_enable", fixture_dir);
+    snprintf(fan_mode_failure, sizeof(fan_mode_failure), "%s/unwritable", fixture_dir);
+    FILE *fan_mode_file = fopen(fan_mode_path, "w");
+    assert(fan_mode_file && fputs("1\n", fan_mode_file) >= 0 && fclose(fan_mode_file) == 0);
     struct fan fans[2] = {{.id=1,.speed=2100,.actual_rpm=2000,.min_rpm=1000,.max_rpm=6000,.actual_valid=true,.manual_owned=false},
                           {.id=2,.speed=3200,.actual_rpm=-1,.min_rpm=1500,.max_rpm=6500,.actual_valid=false}};
     fans[0].sensor_key_count = 2;
@@ -250,8 +261,32 @@ int main(void)
     assert(sd_bus_call_method(client, "org.maccontrol.Macfand1", "/org/maccontrol/Macfand1",
         "org.maccontrol.Macfand1", "SetProfile", NULL, &reply, "s", "apple-automatic") < 0);
     atomic_store(&polkit_authorized, 1);
+    /* Firmware handoff is both authorized and checked against the synthetic
+     * modern applesmc mode attribute. A failed handoff must not publish the
+     * requested profile. */
+    fans[0].manual_owned = true;
+    fans[0].auto_mode = 2;
+    strlcpy(fans[0].manual_path, fan_mode_path, sizeof(fans[0].manual_path));
+    assert(mkdir(fan_mode_failure, 0700) == 0);
+    strlcpy(fans[0].manual_path, fan_mode_failure, sizeof(fans[0].manual_path));
+    sd_bus_error handoff_error = SD_BUS_ERROR_NULL;
+    assert(sd_bus_call_method(client, "org.maccontrol.Macfand1", "/org/maccontrol/Macfand1",
+        "org.maccontrol.Macfand1", "SetProfile", &handoff_error, NULL, "s", "apple-automatic") < 0);
+    assert(handoff_error.name && !strcmp(handoff_error.name,
+        "org.maccontrol.Macfand1.Error.HardwareUnavailable"));
+    sd_bus_error_free(&handoff_error);
+    assert(smc.profile == MACFAND_PROFILE_CONFIGURED && fans[0].manual_owned);
+    assert(rmdir(fan_mode_failure) == 0);
+    strlcpy(fans[0].manual_path, fan_mode_path, sizeof(fans[0].manual_path));
     assert(sd_bus_call_method(client, "org.maccontrol.Macfand1", "/org/maccontrol/Macfand1",
         "org.maccontrol.Macfand1", "SetProfile", NULL, &reply, "s", "apple-automatic") >= 0);
+    assert(!fans[0].manual_owned);
+    fan_mode_file = fopen(fan_mode_path, "r");
+    assert(fan_mode_file);
+    int restored_mode = 0;
+    assert(fscanf(fan_mode_file, "%d", &restored_mode) == 1 && fclose(fan_mode_file) == 0);
+    assert(restored_mode == 2);
+    smc.control_fault = false; /* clear the intentionally injected restore fault for later cases */
     sd_bus_message_unref(reply); reply = NULL;
     assert(sd_bus_call_method(client, "org.maccontrol.Macfand1", "/org/maccontrol/Macfand1",
         "org.maccontrol.Macfand1", "GetStatus", NULL, &reply, "") >= 0);
@@ -512,5 +547,7 @@ int main(void)
     atomic_store(&server_done, 1);
     pthread_join(thread, NULL);
     sd_bus_unref(service);
+    assert(unlink(fan_mode_path) == 0);
+    assert(rmdir(fixture_dir) == 0);
     return 0;
 }
