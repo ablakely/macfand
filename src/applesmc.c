@@ -279,6 +279,7 @@ void read_sensors(struct applesmc *smc, struct mfdconfig cfg)
         struct fan *fan = &smc->fans[i];
         fan->actual_valid = read_int(fan->input_path, &fan->actual_rpm) &&
             fan->actual_rpm >= 0 && fan->actual_rpm <= fan->max_rpm;
+        if (fan->actual_valid) fan->actual_last_valid_usec = sample_usec;
     }
     for (int i = 0; i < smc->fan_cnt; i++) {
         const struct fan_ctrl *c = cfg.fanctrl[i].sensor_cnt ? &cfg.fanctrl[i] : &cfg.profile->fanctrl[i];

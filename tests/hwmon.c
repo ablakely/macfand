@@ -94,19 +94,25 @@ int main(int argc, char **argv)
     read_sensors(&smc, cfg);
     assert(smc.active_sensors == 2); /* ignore invalid negative sentinel */
     assert(smc.fans[0].actual_valid && smc.fans[0].actual_rpm == 2000);
+    uint64_t last_good_rpm_sample = smc.fans[0].actual_last_valid_usec;
+    assert(last_good_rpm_sample > 0);
     put(argv[1], "fan1_input", "7000\n");
     read_sensors(&smc, cfg);
     assert(!smc.fans[0].actual_valid && smc.fans[0].actual_rpm == 7000);
+    assert(smc.fans[0].actual_last_valid_usec == last_good_rpm_sample);
     put(argv[1], "fan1_input", "not-a-number\n");
     read_sensors(&smc, cfg);
     assert(!smc.fans[0].actual_valid);
+    assert(smc.fans[0].actual_last_valid_usec == last_good_rpm_sample);
     put(argv[1], "fan1_input", "2000\n");
     read_sensors(&smc, cfg);
+    last_good_rpm_sample = smc.fans[0].actual_last_valid_usec;
     char fan_input[PATH_MAX];
     snprintf(fan_input, sizeof(fan_input), "%s/fan1_input", argv[1]);
     assert(unlink(fan_input) == 0);
     read_sensors(&smc, cfg);
     assert(!smc.fans[0].actual_valid);
+    assert(smc.fans[0].actual_last_valid_usec == last_good_rpm_sample);
     put(argv[1], "fan1_input", "2000\n");
     read_sensors(&smc, cfg);
     struct sensor *gpu_sensor = NULL;

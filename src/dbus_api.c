@@ -104,6 +104,7 @@ static int method_capabilities(sd_bus_message *m, void *userdata, sd_bus_error *
     r = sd_bus_message_open_container(reply, 'a', "s");
     if (r >= 0) r = sd_bus_message_append(reply, "s", "fan.control");
     if (r >= 0) r = sd_bus_message_append(reply, "s", "fan.actual-rpm");
+    if (r >= 0) r = sd_bus_message_append(reply, "s", "fan.actual-rpm-freshness");
     if (r >= 0) r = sd_bus_message_append(reply, "s", "fan.sensor-groups");
     if (r >= 0) r = sd_bus_message_append(reply, "s", "sensor.temperature");
     if (r >= 0) r = sd_bus_message_append(reply, "s", "thermal.emergency-override");
@@ -339,6 +340,32 @@ static int method_fans(sd_bus_message *m, void *userdata, sd_bus_error *ret_erro
     return r;
 }
 
+static int method_fan_telemetry(sd_bus_message *m, void *userdata, sd_bus_error *ret_error)
+{
+    (void)ret_error;
+    const struct applesmc *smc = userdata;
+    struct timespec now = {0};
+    if (clock_gettime(CLOCK_MONOTONIC, &now) < 0) now = (struct timespec){0};
+    uint64_t now_usec = (uint64_t)now.tv_sec * 1000000U + (uint64_t)now.tv_nsec / 1000U;
+    sd_bus_message *reply = NULL;
+    int r = sd_bus_message_new_method_return(m, &reply);
+    if (r < 0) return r;
+    r = sd_bus_message_open_container(reply, 'a', "(iibt)");
+    for (int i = 0; r >= 0 && i < smc->fan_cnt; i++) {
+        const struct fan *fan = &smc->fans[i];
+        uint64_t age = fan->actual_last_valid_usec && now_usec >= fan->actual_last_valid_usec
+            ? now_usec - fan->actual_last_valid_usec : UINT64_MAX;
+        r = sd_bus_message_open_container(reply, 'r', "iibt");
+        if (r >= 0) r = sd_bus_message_append(reply, "iibt", fan->id, fan->actual_rpm,
+                                               fan->actual_valid, age);
+        if (r >= 0) r = sd_bus_message_close_container(reply);
+    }
+    if (r >= 0) r = sd_bus_message_close_container(reply);
+    if (r >= 0) r = sd_bus_send(sd_bus_message_get_bus(m), reply, NULL);
+    sd_bus_message_unref(reply);
+    return r;
+}
+
 static int method_fan_sensors(sd_bus_message *m, void *userdata, sd_bus_error *ret_error)
 {
     (void)ret_error;
@@ -424,6 +451,7 @@ static const sd_bus_vtable vtable[] = {
     SD_BUS_METHOD("GetStatus", "", "s", method_status, SD_BUS_VTABLE_UNPRIVILEGED),
     SD_BUS_METHOD("GetCapabilities", "", "as", method_capabilities, SD_BUS_VTABLE_UNPRIVILEGED),
     SD_BUS_METHOD("GetFans", "", "a(iiiiibb)", method_fans, SD_BUS_VTABLE_UNPRIVILEGED),
+    SD_BUS_METHOD("GetFanTelemetry", "", "a(iibt)", method_fan_telemetry, SD_BUS_VTABLE_UNPRIVILEGED),
     SD_BUS_METHOD("GetFanSensors", "", "a(isb)", method_fan_sensors, SD_BUS_VTABLE_UNPRIVILEGED),
     SD_BUS_METHOD("GetSensors", "", "a(isdbt)", method_sensors, SD_BUS_VTABLE_UNPRIVILEGED),
     SD_BUS_METHOD("GetHistory", "", "a(tdbb)", method_history, SD_BUS_VTABLE_UNPRIVILEGED),

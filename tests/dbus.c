@@ -154,7 +154,7 @@ int main(void)
     snprintf(fan_mode_failure, sizeof(fan_mode_failure), "%s/unwritable", fixture_dir);
     FILE *fan_mode_file = fopen(fan_mode_path, "w");
     assert(fan_mode_file && fputs("1\n", fan_mode_file) >= 0 && fclose(fan_mode_file) == 0);
-    struct fan fans[2] = {{.id=1,.speed=2100,.actual_rpm=2000,.min_rpm=1000,.max_rpm=6000,.actual_valid=true,.manual_owned=false},
+    struct fan fans[2] = {{.id=1,.speed=2100,.actual_rpm=2000,.min_rpm=1000,.max_rpm=6000,.actual_valid=true,.actual_last_valid_usec=1,.manual_owned=false},
                           {.id=2,.speed=3200,.actual_rpm=-1,.min_rpm=1500,.max_rpm=6500,.actual_valid=false}};
     fans[0].sensor_key_count = 2;
     strcpy(fans[0].sensor_keys[0], "TCXC");
@@ -211,9 +211,9 @@ int main(void)
     sd_bus_message_unref(reply); reply = NULL;
     strlcpy(smc.detected_model_id, "MacBookPro11,5", sizeof(smc.detected_model_id));
 
-    const char *methods[] = {"GetCapabilities", "GetFans", "GetFanSensors", "GetSensors", "GetHistory"};
-    const char *signatures[] = {"as", "a(iiiiibb)", "a(isb)", "a(isdbt)", "a(tdbb)"};
-    for (int i=0; i<5; i++) {
+    const char *methods[] = {"GetCapabilities", "GetFans", "GetFanTelemetry", "GetFanSensors", "GetSensors", "GetHistory"};
+    const char *signatures[] = {"as", "a(iiiiibb)", "a(iibt)", "a(isb)", "a(isdbt)", "a(tdbb)"};
+    for (int i=0; i<6; i++) {
         int call_result = sd_bus_call_method(client, "org.maccontrol.Macfand1", "/org/maccontrol/Macfand1",
             "org.maccontrol.Macfand1", methods[i], NULL, &reply, "");
         if (call_result < 0) fprintf(stderr, "%s failed: %s\n", methods[i], strerror(-call_result));
@@ -221,6 +221,23 @@ int main(void)
         assert(!strcmp(sd_bus_message_get_signature(reply, true), signatures[i]));
         sd_bus_message_unref(reply); reply = NULL;
     }
+    assert(sd_bus_call_method(client, "org.maccontrol.Macfand1", "/org/maccontrol/Macfand1",
+        "org.maccontrol.Macfand1", "GetFanTelemetry", NULL, &reply, "") >= 0);
+    assert(sd_bus_message_enter_container(reply, 'a', "(iibt)") > 0);
+    int telemetry_id, telemetry_rpm, telemetry_valid;
+    uint64_t telemetry_age;
+    assert(sd_bus_message_enter_container(reply, 'r', "iibt") > 0);
+    assert(sd_bus_message_read(reply, "iibt", &telemetry_id, &telemetry_rpm,
+                               &telemetry_valid, &telemetry_age) > 0);
+    assert(telemetry_id == 1 && telemetry_rpm == 2000 && telemetry_valid && telemetry_age < UINT64_MAX);
+    assert(sd_bus_message_exit_container(reply) > 0);
+    assert(sd_bus_message_enter_container(reply, 'r', "iibt") > 0);
+    assert(sd_bus_message_read(reply, "iibt", &telemetry_id, &telemetry_rpm,
+                               &telemetry_valid, &telemetry_age) > 0);
+    assert(telemetry_id == 2 && !telemetry_valid && telemetry_age == UINT64_MAX);
+    assert(sd_bus_message_exit_container(reply) > 0);
+    assert(sd_bus_message_exit_container(reply) > 0);
+    sd_bus_message_unref(reply); reply = NULL;
     assert(sd_bus_call_method(client, "org.maccontrol.Macfand1", "/org/maccontrol/Macfand1",
         "org.maccontrol.Macfand1", "GetFanSensors", NULL, &reply, "") >= 0);
     assert(sd_bus_message_enter_container(reply, 'a', "(isb)") > 0);

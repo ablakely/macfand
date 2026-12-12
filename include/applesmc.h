@@ -36,6 +36,7 @@ struct fan
     int  speed;
     int actual_rpm;
     bool actual_valid;
+    uint64_t actual_last_valid_usec;
     int last_target;
     bool target_valid;
     float control_temp;

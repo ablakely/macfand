@@ -17,6 +17,7 @@ The interface is additive within an API major version. A future incompatible met
 | `GetStatus` | none | `s`: JSON object containing detected Apple `model_id` (or `null`), configured `profile_model_id`, fan/sensor counts, active sensor count, maximum temperature in Celsius or `null`, effective emergency threshold in Celsius, emergency state, fan-control fault state, and active profile identifier | unprivileged |
 | `GetCapabilities` | none | `as`: supported capability identifiers | unprivileged |
 | `GetFans` | none | `a(iiiiibb)`: fan ID, requested target, observed RPM, hardware minimum, hardware maximum, observed-RPM-valid, daemon-owns-manual-control | unprivileged |
+| `GetFanTelemetry` | none | `a(iibt)`: fan ID, last observed RPM, latest-read-valid, monotonic age of last valid RPM sample in microseconds (`UINT64_MAX` when no valid sample exists) | unprivileged |
 | `GetFanSensors` | none | `a(isb)`: one row per configured fan/sensor mapping, containing fan ID, sensor key, and whether the latest cached sample is valid | unprivileged |
 | `GetSensors` | none | `a(isdbt)`: sparse hwmon sensor ID, sensor key, latest Celsius value, reading-valid, monotonic age in microseconds (`UINT64_MAX` when no valid sample exists) | unprivileged |
 | `GetHistory` | none | `a(tdbb)`: monotonic sample time in microseconds, maximum temperature in Celsius (NaN when unavailable), sample-valid, emergency state; oldest retained sample first | unprivileged |
@@ -29,7 +30,7 @@ The interface is additive within an API major version. A future incompatible met
 |---|---|---|
 | `ThermalStateChanged` | `bss`: emergency active, health (`healthy`, `emergency`, `sensor-unavailable`, or `fan-control-fault`), active profile ID | only when one of those values changes; initial state is read through `GetStatus` |
 
-The JSON shape is preliminary and not yet declared stable. Clients should tolerate additional keys. `model_id` is populated only when read-only DMI vendor and product strings identify an Apple model; `profile_model_id` identifies the configured profile used for control and may differ. Numeric temperatures are cached from the latest completed control-loop sensor read; absent observations are `null`, never zero.
+The JSON shape is preliminary and not yet declared stable. Clients should tolerate additional keys. `model_id` is populated only when read-only DMI vendor and product strings identify an Apple model; `profile_model_id` identifies the configured profile used for control and may differ. Numeric temperatures are cached from the latest completed control-loop sensor read; absent observations are `null`, never zero. `GetFanTelemetry` is additive and leaves the established `GetFans` signature unchanged. Its age uses `CLOCK_MONOTONIC` and remains anchored to the last valid tach observation when the latest tach read is malformed, missing, or above the detected maximum.
 
 ## Current API gaps
 
