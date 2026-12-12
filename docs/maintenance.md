@@ -1,6 +1,6 @@
 # Fan daemon maintenance
 
-This branch is a candidate, not a hardware-qualified release. Do not run alongside mbpfan. Test on a cool machine first, verify actual RPM and automatic mode after stopping, and retain firmware thermal protection. Kernel 7.3+ moved applesmc attributes to hwmon and renamed fan controls; discover by attributes, not kernel version. The 2015 profile targets CPU and Radeon SMC temperatures; missing targets force maximum RPM. Verify sensor availability on real hardware.
+This branch is a candidate, not a hardware-qualified release. Do not run alongside mbpfan. At startup macfand scans `/proc/*/comm` and refuses to start if `mbpfan`, `macfanctld`, `macfan`, `fancontrol`, or `thinkfan` is present; failure to inspect `/proc` also fails closed. This check reduces accidental overlap but cannot prevent another controller from starting after the scan, so physical qualification still requires the ownership gate in [physical-qualification.md](physical-qualification.md). Test on a cool machine only after qualification, verify actual RPM and automatic mode after stopping, and retain firmware thermal protection. Kernel 7.3+ moved applesmc attributes to hwmon and renamed fan controls; discover by attributes, not kernel version. The 2015 profile targets CPU and Radeon SMC temperatures; missing targets force maximum RPM. Verify sensor availability on real hardware.
 
 ## D-Bus and desktop integration
 

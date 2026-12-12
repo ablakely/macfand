@@ -2,9 +2,11 @@
 
 ## Current checkpoint
 
-Branch: `dev-applesmc-hwmon-safety`; checkpoint `069a4f0` is pushed. Current working changes add cached per-fan sensor validity diagnostics and the additive D-Bus `GetFanSensors` method. The private API and hwmon fixtures pass under normal and ASan/UBSan runs; `master` is unchanged.
+Branch: `dev-applesmc-hwmon-safety`; checkpoint `6e6dd64` is pushed. Current working changes add fail-closed startup checks for known competing fan controllers. Synthetic lifecycle tests cover known controller names, unavailable process table, and unchanged fixture fan attributes; normal and ASan/UBSan runs pass. `master` is unchanged.
 
 **Safety boundary:** qualification is synthetic only. `mbpfan` remains the physical fan controller. Macfand has not been started against real fan sysfs, no kernel/firmware/boot state was changed, and Radeon power was not touched.
+
+Startup now scans `/proc/*/comm` for `mbpfan`, `macfanctld`, `macfan`, `fancontrol`, and `thinkfan`; it refuses to continue if any are present or if `/proc` cannot be inspected. Synthetic process-table fixtures assert this happens before any fan mode/target writes and lock cleanup occurs. This is a startup guard, not an ownership lock shared with those daemons; a competing process could launch after the scan, so the independent physical qualification ownership gate remains required.
 
 **Builds:** clean D-Bus-enabled build with `-Wall -Wextra -fanalyzer` and the full `sh tests/run-all.sh` suite passed after the current changes on 2026-12-12, ending with `all macfand regression tests PASS`; staged install/uninstall and synthetic daemon deadline tests also passed. The compiler/analyzer emitted no warnings. Optional `make WITH_DBUS=0` passed previously and remains part of staged installation qualification. Profile/config, hwmon, private D-Bus (including short authorization timeout), and daemon/bus restart/deadline suites pass ASan/UBSan (`ASAN_OPTIONS=detect_leaks=0`); the expanded config/profile tests were rerun under ASan/UBSan after adding malformed sensor-group cases. LeakSanitizer is disabled because it faults in this host environment. `cppcheck`, `clang`, and `scan-build` are not installed.
 
@@ -102,7 +104,7 @@ Preserve `macfand-git`; audit PKGBUILD backup behavior, standard `/usr` paths, s
 
 ## Next tasks
 
-1. Continue service ownership safety: add read-only detection of known competing fan controllers and synthetic startup tests proving macfand refuses to acquire controls while a competing controller is present.
+1. Continue MacControl integration contracts and repository bootstrap plans, especially package/service ownership and signed Arch stable/candidate promotion, while preserving macfand's standalone packaging.
 2. D-Bus authorization now caps profile requests at four per unique sender and eight daemon-wide; normal and ASan/UBSan private-bus tests verify both limits, PolicyKit denial, client disconnect, timeout, and recovery. Retain these limits and add further mutation methods only with equally explicit authorization and input constraints.
 3. Keep the no-grace policy for missing/stale configured sensors: retaining old data would delay cooling after a sensor disappears, while the current pass immediately commands validated hardware maximum. Revisit only with concrete hardware evidence.
 4. Advance the MacControl integration contracts and Linux CrackBook signed-package repository plan while preserving the separate kernel project.

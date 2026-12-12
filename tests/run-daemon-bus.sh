@@ -13,7 +13,7 @@ cleanup() {
 trap cleanup EXIT HUP INT TERM
 
 hw="$tmp/hwmon"
-mkdir -p "$hw/hwmon0" "$tmp/profiles"
+mkdir -p "$hw/hwmon0" "$tmp/profiles" "$tmp/proc"
 printf 'applesmc\n' > "$hw/hwmon0/name"
 printf '2\n' > "$hw/hwmon0/pwm1_enable"
 printf '1000\n' > "$hw/hwmon0/fan1_target"
@@ -33,12 +33,38 @@ EOF
 
 cc -std=gnu99 -Wall -Wextra ${CFLAGS:-} -Iinclude -DWITH_DBUS \
     "-DHWMON_DIR=\"$hw\"" "-DCFG_FILE=\"$tmp/macfand.conf\"" \
+    "-DPROC_DIR=\"$tmp/proc\"" \
     "-DPID_FILE=\"$tmp/macfand.pid\"" \
     src/applesmc.c src/config.c src/control.c src/dbus_api.c src/logger.c \
     src/macfan.c src/util.c tests/fail-calloc.c -Wl,--wrap=calloc -lconfig -lm $(pkg-config --cflags --libs libsystemd) \
     ${LDFLAGS:-} -o "$tmp/macfand-test"
 cc -std=gnu99 -Wall -Wextra ${CFLAGS:-} $(pkg-config --cflags libsystemd) tests/dbus-flood.c \
     $(pkg-config --libs libsystemd) ${LDFLAGS:-} -o "$tmp/dbus-flood"
+
+# A failed process-table check must fail closed, and known fan-control daemons
+# must prevent acquisition even on synthetic hardware. The temporary table
+# keeps this check isolated from host state.
+rm -rf "$tmp/proc"
+if "$tmp/macfand-test" -n -d >"$tmp/proc-unavailable.log" 2>&1; then
+    echo 'macfand unexpectedly started without a readable process table' >&2
+    exit 1
+fi
+grep -q 'Cannot inspect process table' "$tmp/proc-unavailable.log"
+[ ! -e "$tmp/macfand.pid" ]
+mkdir -p "$tmp/proc"
+mkdir -p "$tmp/proc/4242"
+for controller in mbpfan macfanctld macfan fancontrol thinkfan; do
+    printf '%s\n' "$controller" > "$tmp/proc/4242/comm"
+    if "$tmp/macfand-test" -n -d >"$tmp/competing-$controller.log" 2>&1; then
+        echo "macfand unexpectedly started with competing controller $controller" >&2
+        exit 1
+    fi
+    grep -q "competing fan controller '$controller'" "$tmp/competing-$controller.log"
+    [ ! -e "$tmp/macfand.pid" ]
+    [ "$(cat "$hw/hwmon0/pwm1_enable")" = 2 ]
+    [ "$(cat "$hw/hwmon0/fan1_target")" = 1000 ]
+done
+rm -rf "$tmp/proc/4242"
 
 start_bus() {
     dbus-daemon --session --address="unix:path=$tmp/bus" --nofork >"$tmp/bus.log" 2>&1 &

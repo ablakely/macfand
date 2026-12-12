@@ -19,6 +19,8 @@
 #include <signal.h>
 #include <limits.h>
 #include <time.h>
+#include <dirent.h>
+#include <ctype.h>
 #ifdef WITH_DBUS
 #include <systemd/sd-bus.h>
 #endif
@@ -35,6 +37,9 @@
 #define LOG_FILE	"/var/log/macfand.log"
 #ifndef CFG_FILE
 #define CFG_FILE	"/etc/macfand.conf"
+#endif
+#ifndef PROC_DIR
+#define PROC_DIR "/proc"
 #endif
 
 volatile sig_atomic_t running = 1;
@@ -71,6 +76,47 @@ struct modelProfile *profile;
 struct applesmc *smc;
 
 static void cleanup_startup(void);
+
+static int check_competing_fan_controller(void)
+{
+    static const char *const names[] = {"mbpfan", "macfanctld", "macfan", "fancontrol", "thinkfan"};
+    DIR *proc = opendir(PROC_DIR);
+    if (!proc) {
+        fprintf(stderr, "Cannot inspect process table at %s; refusing fan-control startup\n", PROC_DIR);
+        return -1;
+    }
+    struct dirent *entry;
+    pid_t self = getpid();
+    int conflict = 0;
+    while ((entry = readdir(proc))) {
+        if (!isdigit((unsigned char)entry->d_name[0])) continue;
+        char *end = NULL;
+        errno = 0;
+        long pid = strtol(entry->d_name, &end, 10);
+        if (errno || end == entry->d_name || *end || pid <= 0 || pid == (long)self) continue;
+        char path[PATH_MAX];
+        int n = snprintf(path, sizeof(path), "%s/%ld/comm", PROC_DIR, pid);
+        if (n < 0 || (size_t)n >= sizeof(path)) continue;
+        FILE *fp = fopen(path, "r");
+        if (!fp) continue; /* process exited or is hidden while scanning */
+        char comm[64];
+        int ok = fgets(comm, sizeof(comm), fp) != NULL;
+        fclose(fp);
+        if (!ok) continue;
+        comm[strcspn(comm, "\r\n")] = 0;
+        for (size_t i = 0; i < sizeof(names) / sizeof(names[0]); i++) {
+            if (!strcmp(comm, names[i])) {
+                fprintf(stderr, "Found competing fan controller '%s' (PID %ld); refusing startup\n",
+                        comm, pid);
+                conflict = 1;
+                break;
+            }
+        }
+        if (conflict) break;
+    }
+    closedir(proc);
+    return conflict;
+}
 
 static int init(void)
 {
@@ -215,6 +261,11 @@ int main(int argc, char *argv[])
             unlink(PID_FILE);
             return EXIT_FAILURE;
         }
+    }
+
+    if (check_competing_fan_controller() != 0) {
+        cleanup_startup();
+        return EXIT_FAILURE;
     }
 
     cf = read_cfg(cf, CFG_FILE);
