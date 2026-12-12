@@ -2,7 +2,7 @@
 
 ## Current checkpoint
 
-Branch: `dev-applesmc-hwmon-safety`; checkpoint `312719d` is pushed. D-Bus `GetStatus` JSON now escapes quotes, backslashes and control characters in detected and configured model identity strings. Private-bus tests cover both fields. Normal and ASan/UBSan D-Bus runs, the complete `sh tests/run-all.sh`, a GCC `-fanalyzer` build, and `make clean all WITH_DBUS=0` pass. `master` is unchanged.
+Branch: `dev-applesmc-hwmon-safety`; checkpoint `9f63871` is pushed. D-Bus `GetStatus` JSON now escapes quotes, backslashes and control characters in detected and configured model identity strings. Private-bus tests cover both fields. The current uncommitted change clarifies that the installed Polkit action authorizes both profile changes and reload. Normal and ASan/UBSan D-Bus runs, the complete `sh tests/run-all.sh`, a GCC `-fanalyzer` build, and `make clean all WITH_DBUS=0` pass. `master` is unchanged.
 
 **Safety boundary:** qualification is synthetic only. `mbpfan` remains the physical fan controller. Macfand has not been started against real fan sysfs, no kernel/firmware/boot state was changed, and Radeon power was not touched.
 
@@ -39,6 +39,8 @@ Emergency temperature is now configurable as `config.emergency_temp` (50–90 °
 The authorized reload regression now also closes the initiating D-Bus connection while PolicyKit is pending; after the mock authority completes, the daemon must not signal HUP. The test passes on the private bus normally and under ASan/UBSan. The complete `sh tests/run-all.sh` suite passes after this addition, including profile/config edge cases, legacy/modern hwmon failures, daemon bus restart/deadline behavior, and staged package install/uninstall.
 
 `GetStatus` retains its JSON-string return type for compatibility, and now JSON-escapes both model identity fields (including control characters) before interpolation. Synthetic D-Bus coverage verifies quote, backslash, newline and tab escaping. The private D-Bus suite passes normally and under ASan/UBSan, GCC `-fanalyzer` is clean, no-D-Bus compilation succeeds, and the full regression/install suite passes on 2026-12-12.
+
+The Polkit action's human-readable description now correctly covers the two authorized operations, thermal profile selection and configuration reload. The staged install test parses and installs the updated policy into its temporary root, validates the systemd unit, and verifies package-owned file removal; no host policy or service was installed or activated.
 
 The private daemon fixture also sends SIGHUP during active control, confirms D-Bus ownership returns under the same PID, verifies a competing process remains rejected through re-exec, and checks clean PID-file removal on shutdown. This passes normally and under ASan/UBSan.
 
