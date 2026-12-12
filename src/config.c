@@ -117,8 +117,10 @@ struct mfdconfig read_cfg(struct mfdconfig config, char *file)
                      MAX_HISTORY_SAMPLES);
     }
 
-    if (config_lookup_int(cf, "config.log_level", &intbase))
-        config.log_level = intbase;
+    if (config_lookup_int(cf, "config.log_level", &intbase)) {
+        if (intbase >= 0 && intbase <= 2) config.log_level = intbase;
+        else fprintf(stderr, "Ignoring out-of-range config.log_level (expected 0..2)\n");
+    }
 
     if (config_lookup_int(cf, "config.temp_avg_floor", &intbase))
         config.temp_avg_floor = intbase;

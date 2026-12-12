@@ -34,6 +34,7 @@ int main(int argc, char **argv)
         assert(parsed.rampup_step == 100);
         assert(parsed.temp_hysteresis == 1);
         assert(parsed.history_samples == 12);
+        assert(parsed.log_level == 2);
         assert(parsed.fanctrl[0].sensor_cnt == 2);
         assert(!strcmp(parsed.fanctrl[0].sensors[0], "TCXC"));
         free(cfg.modelID); return 0;
@@ -97,6 +98,14 @@ int main(int argc, char **argv)
         assert(parsed.valid);
         assert(parsed.pollingInterval == 5 && parsed.rampup_step == 0);
         assert(parsed.history_samples == MAX_HISTORY_SAMPLES);
+        assert(parsed.log_level == 1);
+        free(cfg.modelID);
+        return 0;
+    }
+    if (!strcmp(argv[2], "loglevelbad")) {
+        cfg.log_level = 1;
+        struct mfdconfig parsed = read_cfg(cfg, argv[1]);
+        assert(parsed.valid && parsed.log_level == 1);
         free(cfg.modelID);
         return 0;
     }
