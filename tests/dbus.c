@@ -222,6 +222,16 @@ int main(void)
         sd_bus_message_unref(reply); reply = NULL;
     }
     assert(sd_bus_call_method(client, "org.maccontrol.Macfand1", "/org/maccontrol/Macfand1",
+        "org.maccontrol.Macfand1", "GetCapabilities", NULL, &reply, "") >= 0);
+    assert(sd_bus_message_enter_container(reply, 'a', "s") > 0);
+    int freshness_capability = 0;
+    const char *capability;
+    while (sd_bus_message_read(reply, "s", &capability) > 0)
+        if (!strcmp(capability, "fan.actual-rpm-freshness")) freshness_capability = 1;
+    assert(freshness_capability);
+    assert(sd_bus_message_exit_container(reply) > 0);
+    sd_bus_message_unref(reply); reply = NULL;
+    assert(sd_bus_call_method(client, "org.maccontrol.Macfand1", "/org/maccontrol/Macfand1",
         "org.maccontrol.Macfand1", "GetFanTelemetry", NULL, &reply, "") >= 0);
     assert(sd_bus_message_enter_container(reply, 'a', "(iibt)") > 0);
     int telemetry_id, telemetry_rpm, telemetry_valid;
