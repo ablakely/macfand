@@ -55,13 +55,24 @@ int main(int argc, char **argv)
     calc_fan(&smc, cfg);
     assert(smc.fans[0].speed == 4000);
     assert(!smc.emergency);
+    cfg.temp_hysteresis = 1;
+    put(argv[1], "temp1_input", "65500\n");
+    put(argv[1], "temp3_input", "65500\n");
+    read_sensors(&smc, cfg);
+    calc_fan(&smc, cfg);
+    assert(smc.fans[0].speed == 4000); /* sub-degree noise stays within the deadband */
+    put(argv[1], "temp1_input", "67000\n");
+    put(argv[1], "temp3_input", "67000\n");
+    read_sensors(&smc, cfg);
+    calc_fan(&smc, cfg);
+    assert(smc.fans[0].speed > 4000); /* changes beyond the deadband update the curve */
     assert(set_fan(&smc, cfg) == 0);
     assert(get(smc.fans[0].manual_path) == 1);
-    assert(get(smc.fans[0].out_path) == 4000);
+    assert(get(smc.fans[0].out_path) == smc.fans[0].speed);
     put(argv[1], modern ? "pwm1_enable" : "fan1_manual", modern ? "2\n" : "0\n");
     assert(set_fan(&smc, cfg) < 0); /* external ownership change is not overwritten */
     assert(!smc.fans[0].manual_owned);
-    assert(get(smc.fans[0].out_path) == 4000);
+    assert(get(smc.fans[0].out_path) == smc.fans[0].speed);
     put(argv[1], "temp3_input", "90000\n");
     read_sensors(&smc, cfg);
     calc_fan(&smc, cfg);

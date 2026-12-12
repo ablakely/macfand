@@ -98,9 +98,15 @@ void calc_fan(struct applesmc *smc, struct mfdconfig cfg)
         int emergency = !isfinite(temp) || !isfinite(smc->temp_max) || smc->temp_max >= 90;
         if (emergency || floor >= ceil || lo > hi) {
             smc->emergency = true;
+            if (!isfinite(temp)) f->control_temp_valid = false;
             f->speed = f->max_rpm;
             continue;
         }
+        if (cfg.temp_hysteresis > 0 && f->control_temp_valid &&
+            fabsf(temp - f->control_temp) < cfg.temp_hysteresis)
+            temp = f->control_temp;
+        f->control_temp = temp;
+        f->control_temp_valid = true;
         float t = (temp - floor) / (ceil - floor);
         if (t < 0) t = 0;
         if (t > 1) t = 1;

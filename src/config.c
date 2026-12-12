@@ -82,6 +82,10 @@ struct mfdconfig read_cfg(struct mfdconfig config, char *file)
         config.rampdown_deadband = intbase;
     if (config_lookup_int(cf, "config.rampdown_step", &intbase) && intbase > 0)
         config.rampdown_step = intbase;
+    if (config_lookup_int(cf, "config.temp_hysteresis", &intbase)) {
+        if (intbase >= 0 && intbase <= 10) config.temp_hysteresis = intbase;
+        else fprintf(stderr, "Ignoring out-of-range config.temp_hysteresis (expected 0..10 C)\n");
+    }
 
     if (config_lookup_int(cf, "config.log_level", &intbase))
         config.log_level = intbase;

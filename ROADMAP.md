@@ -2,7 +2,7 @@
 
 ## Current checkpoint
 
-Branch: `dev-applesmc-hwmon-safety`; local changes after pushed checkpoint `25e9648` are under qualification for the next commit. `master` is unchanged.
+Branch: `dev-applesmc-hwmon-safety`; checkpoint `a5f2847` is pushed. Bounded temperature hysteresis and invalid-setting regression coverage are under synthetic qualification for the next checkpoint. `master` is unchanged.
 
 **Safety boundary:** qualification is synthetic only. `mbpfan` remains the physical fan controller. Macfand has not been started against real fan sysfs, no kernel/firmware/boot state was changed, and Radeon power was not touched.
 
@@ -11,6 +11,8 @@ Branch: `dev-applesmc-hwmon-safety`; local changes after pushed checkpoint `25e9
 **Profile/config coverage:** missing, malformed, empty and unsupported profiles; path traversal; long paths/strings; oversized fan/sensor lists; invalid top-level config; and MacPro5,1 profile behavior. Failure paths return errors and clean profile/discovery allocations.
 
 **Hardware fixtures:** legacy `fanN_output`/`fanN_manual` and modern `fanN_target`/`pwmN_enable`; unrelated hwmon candidate; sparse sensor indices; invalid and disappearing sensors; invalid curves and limits; emergency max target; rampdown deadband/step; target open/write failure (`/dev/full`); multiple-fan partial acquisition; restoration failure; already-manual discovery; external mode change; and no usable sensors. Failed restoration is reported and ownership remains marked. Fixtures do not emulate all kernel-specific sysfs errors.
+
+Thermal policy now accepts `config.temp_hysteresis` in the bounded range 0–10 °C; out-of-range values are ignored and tested. It retains the last accepted ordinary control temperature while fluctuations stay inside the configured deadband; movement beyond it updates the interpolated target. Missing/invalid observations clear hysteresis state and use emergency maximum immediately. Critical temperatures and hardware limits remain dominant. Profile parsing and legacy/modern synthetic curve tests cover configuration and deadband behavior under normal and ASan/UBSan builds.
 
 **D-Bus:** version/status/capabilities/fan/sensor/profile methods are exercised over a private bus. Tests cover signatures, malformed/unknown calls, duplicate name/process ownership, concurrent and serial traffic, PolicyKit allow/deny, unsupported profiles, caller disconnect during delayed authorization, bus absent at startup, bus restart/re-registration, and shutdown restoration. Four clients issue 8,000 calls while the synthetic target reaches its validated maximum within a 3-second fixture bound. This is evidence for the tested case, not a worst-case latency guarantee. Authorization uses an asynchronous 30-second Polkit call, a five-second-bounded caller check, and a cap of eight pending requests; the action policy is installed only by the D-Bus build. No desktop Polkit agent flow was exercised.
 

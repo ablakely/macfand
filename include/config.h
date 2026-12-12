@@ -48,6 +48,7 @@ struct mfdconfig
     int    pollingInterval;
     int    rampdown_deadband;
     int    rampdown_step;
+    int    temp_hysteresis;
     char   blacklist[MAX_EXCLUDE][SENSKEY_MAXLEN];
     int    blacklist_cnt;
     struct fan_ctrl fanctrl[MAXFANS];
