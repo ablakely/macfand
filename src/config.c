@@ -27,7 +27,7 @@
 
 struct mfdconfig read_cfg(struct mfdconfig config, char *file)
 {
-    int count, n, minspeed, n2, count2;
+    int count, n, n2;
     config_t cfg, *cf;
     config_setting_t *fan_ctrl, *blacklist, *fansensors;
 
@@ -149,38 +149,30 @@ struct mfdconfig read_cfg(struct mfdconfig config, char *file)
 
     config_destroy(cf);
     return config;
-};
+}
 
 struct modelProfile *read_profile(struct mfdconfig inscfg, char *modelID)
 {
     struct mfdconfig *defcfg;
 
-    struct modelProfile *tmpprofile = calloc(1, sizeof(struct modelProfile));
-    tmpprofile->defaultcfg = calloc(1, sizeof(struct mfdconfig));
+    struct modelProfile *tmpprofile = calloc(1, sizeof(*tmpprofile));
+    if (!tmpprofile) return NULL;
+    tmpprofile->defaultcfg = calloc(1, sizeof(*tmpprofile->defaultcfg));
+    if (!tmpprofile->defaultcfg) { free(tmpprofile); return NULL; }
     defcfg = tmpprofile->defaultcfg;
 
-    int count, n = 0, k, v, n2, x;
-
-    for (n = 0; n < MAXSENSORS; n++)
-    {
-        tmpprofile->sensordesc[n].id = calloc(SENSKEY_MAXLEN, sizeof(char));
-        tmpprofile->sensordesc[n].desc = calloc(500, sizeof(char));
-    }
-
-    for (n = 0; n < MAXFANS; n++)
-    {
-        tmpprofile->sensordesc[n].desc = calloc(500, sizeof(char));
-    }
-
+    int count, n = 0, n2, x;
 
     char profilepath[PATH_MAX];
-
-    sprintf(profilepath, "%s/%s.conf", inscfg.profileDir, modelID);
+    if (!modelID || !*modelID ||
+        snprintf(profilepath, sizeof(profilepath), "%s/%s.conf", inscfg.profileDir, modelID) >= (int)sizeof(profilepath)) {
+        free(tmpprofile->defaultcfg); free(tmpprofile); return NULL;
+    }
     printf("dbug: opening profile %s\n", profilepath);
 
     config_t cfg;
     config_setting_t *setting;
-    const config_setting_t *fan_ctrl, *blacklist, *fansensors, *minspeed;
+    const config_setting_t *fan_ctrl, *blacklist, *fansensors;
     
     int  intbase, boolbase;
     const char *base = NULL;
@@ -197,7 +189,9 @@ struct modelProfile *read_profile(struct mfdconfig inscfg, char *modelID)
         );
 
         config_destroy(&cfg);
-        exit(-1);
+        free(tmpprofile->defaultcfg);
+        free(tmpprofile);
+        return NULL;
     }
 
     setting = config_lookup(&cfg, "profile.sensor_desc");
@@ -224,6 +218,9 @@ struct modelProfile *read_profile(struct mfdconfig inscfg, char *modelID)
     else
     {
         printf("error: profile missing tmpprofile->sensor_desc array\n");
+        config_destroy(&cfg);
+        free(tmpprofile->defaultcfg);
+        free(tmpprofile);
         return NULL;
     }
 
@@ -247,14 +244,16 @@ struct modelProfile *read_profile(struct mfdconfig inscfg, char *modelID)
 
             if (config_setting_lookup_string(fan_desc, "value", &base))
             {
-                tmpprofile->fandesc[i].desc = malloc(sizeof(char*)*50);
-                strlcpy(tmpprofile->fandesc[i].desc, base, sizeof(char*)*50);
+                strlcpy(tmpprofile->fandesc[i].desc, base, sizeof(tmpprofile->fandesc[i].desc));
             }
         }
     }
     else
     {
         printf("error: profile missing tmpprofile->fan_desc array\n");
+        config_destroy(&cfg);
+        free(tmpprofile->defaultcfg);
+        free(tmpprofile);
         return NULL;
     }
 

@@ -1,0 +1,48 @@
+#include <assert.h>
+#include <stdio.h>
+#include <string.h>
+#include <stdlib.h>
+#include "config.h"
+
+int main(int argc, char **argv)
+{
+    assert(argc == 3);
+    struct mfdconfig cfg = {0};
+    cfg.modelID = calloc(32, 1);
+    assert(cfg.modelID);
+    snprintf(cfg.profileDir, sizeof(cfg.profileDir), "%s", argv[1]);
+    if (!strcmp(argv[2], "pathlong")) {
+        char *name = malloc(PATH_MAX + 32);
+        assert(name);
+        memset(name, 'x', PATH_MAX + 31); name[PATH_MAX + 31] = 0;
+        assert(!read_profile(cfg, name));
+        free(name); free(cfg.modelID); return 0;
+    }
+    if (!strcmp(argv[2], "config")) {
+        struct mfdconfig parsed = read_cfg(cfg, argv[1]);
+        assert(parsed.pollingInterval == 5);
+        assert(parsed.fanctrl[0].sensor_cnt == MAX_TARGETS);
+        assert(parsed.fanctrl[0].sensors[0][SENSKEY_MAXLEN-1] == 0);
+        free(cfg.modelID); return 0;
+    }
+    struct modelProfile *p = read_profile(cfg, argv[2]);
+    if (!strcmp(argv[2], "limits")) {
+        assert(p && p->defaultcfg);
+        assert(p->fanctrl[MAXFANS-1].active);
+        assert(strlen(p->sensordesc[0].id) == SENSKEY_MAXLEN-1);
+        assert(strlen(p->sensordesc[0].desc) == 499);
+        free(p->defaultcfg); free(p); free(cfg.modelID); return 0;
+    }
+    if (!strcmp(argv[2], "missing") || !strcmp(argv[2], "malformed") ||
+        !strcmp(argv[2], "empty") || !strcmp(argv[2], "unsupported")) {
+        assert(!p);
+        free(cfg.modelID); return 0;
+    }
+    assert(p && p->defaultcfg);
+    if (!strcmp(argv[2], "macpro5,1")) {
+        assert(p->fandesc[0].desc[0]);
+        assert(p->fanctrl[0].active);
+    }
+    free(p->defaultcfg); free(p); free(cfg.modelID);
+    return 0;
+}

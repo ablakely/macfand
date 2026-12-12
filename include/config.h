@@ -56,14 +56,14 @@ struct modelProfile
 {
     struct sensor_desc
     {
-        char *id;
-        char *desc;
+        char id[SENSKEY_MAXLEN];
+        char desc[500];
     } sensordesc[MAXSENSORS];
 
     struct fan_desc
     {
         int  num;
-        char *desc;
+        char desc[500];
     } fandesc[MAXFANS];
 
     struct fan_ctrl fanctrl[MAXFANS];

@@ -17,11 +17,14 @@
 #include <fcntl.h>
 #include <signal.h>
 #include <limits.h>
+#include <time.h>
+#include <systemd/sd-bus.h>
 
 #include "control.h"
 #include "config.h"
 #include "logger.h"
 #include "applesmc.h"
+#include "dbus_api.h"
 
 #define PID_FILE	"/var/run/macfand.pid"
 #define LOG_FILE	"/var/log/macfand.log"
@@ -90,7 +93,7 @@ void usage()
 int main(int argc, char *argv[])
 {
     init();
-    int daemon = 1, i, targetlen, j, fancy = 1, usef = 0;
+    int daemon = 1, fancy = 1, usef = 0;
 
     signal(SIGCHLD, SIG_IGN);
     signal(SIGTSTP, SIG_IGN);
@@ -137,6 +140,12 @@ int main(int argc, char *argv[])
     find_applesmc(smc);
     scan_sensors(smc, cf);
 
+    sd_bus *bus = NULL;
+    int bus_result = macfand_bus_open(&bus, smc);
+    struct timespec bus_retry = {0};
+    if (bus_result < 0)
+        fprintf(stderr, "D-Bus unavailable (%s); cooling will continue without it\n", strerror(-bus_result));
+
     running = 1;
     while(running)
     {
@@ -160,10 +169,31 @@ int main(int argc, char *argv[])
             reload = 0;
         }
 
-        sleep(cf.pollingInterval);
+        if (bus) {
+            bus_result = macfand_bus_process(bus, (uint64_t)cf.pollingInterval * 1000000U);
+            if (bus_result < 0) {
+                fprintf(stderr, "D-Bus disconnected (%s); cooling continues without it\n", strerror(-bus_result));
+                sd_bus_unref(bus);
+                bus = NULL;
+                clock_gettime(CLOCK_MONOTONIC, &bus_retry);
+                bus_retry.tv_sec += 2;
+            }
+        } else {
+            struct timespec now;
+            clock_gettime(CLOCK_MONOTONIC, &now);
+            if (now.tv_sec >= bus_retry.tv_sec) {
+                bus_result = macfand_bus_open(&bus, smc);
+                if (bus_result < 0) {
+                    clock_gettime(CLOCK_MONOTONIC, &bus_retry);
+                    bus_retry.tv_sec += 2;
+                }
+            }
+            if (!bus) sleep((unsigned int)cf.pollingInterval);
+        }
     }
 
     restore_fans(smc);
+    sd_bus_unref(bus);
     if (lock_fd != -1)
     {
         close(lock_fd);

@@ -10,25 +10,27 @@ VERSION = 1.1.0b
 PREFIX = /usr/local
 MANPREFIX = $(PREFIX)/share/man
 CC = gcc
-CFLAGS =-g3 -std=gnu99 -c -Iinclude -lconfig -lm
-OBJ=./build
-SRC=./src
+CFLAGS ?= -g3 -std=gnu99 -Wall -Wextra
+CPPFLAGS += -Iinclude
+LDLIBS += -lconfig -lm $(shell pkg-config --libs libsystemd)
+CPPFLAGS += $(shell pkg-config --cflags libsystemd)
+OBJ=build
+SRC=src
 EXEC=macfand
-BINFLAGS=-g -lconfig -lm
 ETC_DIR = /etc
-MACHINES_DIR = $(PREFIX)/macfand/machines
-all: macfand
+MACHINES_DIR = $(PREFIX)/share/macfand/machines
+SOURCES = $(wildcard $(SRC)/*.c)
+OBJECTS = $(patsubst $(SRC)/%.c,$(OBJ)/%.o,$(SOURCES))
+all: $(EXEC)
 
-macfand:
-	@rm -rf $(OBJ) && mkdir $(OBJ)
-	$(CC) $(CFLAGS) $(SRC)/config.c   -o $(OBJ)/config.o
-	$(CC) $(CFLAGS) $(SRC)/control.c  -o $(OBJ)/control.o
-	$(CC) $(CFLAGS) $(SRC)/macfan.c   -o $(OBJ)/macfan.o
-	$(CC) $(CFLAGS) $(SRC)/util.c     -o $(OBJ)/util.o
-	$(CC) $(CFLAGS) $(SRC)/logger.c   -o $(OBJ)/logger.o
-	$(CC) $(CFLAGS) $(SRC)/applesmc.c -o $(OBJ)/applesmc.o
-	$(CC) -o $(EXEC) $(OBJ)/*.o $(BINFLAGS)
-	@echo "Build complete"
+$(EXEC): $(OBJECTS)
+	$(CC) $(LDFLAGS) -o $@ $^ $(LDLIBS)
+
+$(OBJ)/%.o: $(SRC)/%.c | $(OBJ)
+	$(CC) $(CPPFLAGS) $(CFLAGS) -c $< -o $@
+
+$(OBJ):
+	mkdir -p $@
 
 
 clean:
@@ -41,12 +43,11 @@ install:
 	mkdir -p $(DESTDIR)$(MANPREFIX)/man1
 	cp macfand.1 $(DESTDIR)$(MANPREFIX)/man1/macfand.1
 	chmod 644 $(DESTDIR)$(MANPREFIX)/man1/macfand.1
-	cp macfand.conf $(ETC_DIR)
+	install -Dm644 macfand.conf $(DESTDIR)$(ETC_DIR)/macfand.conf
 	mkdir -p $(DESTDIR)$(MACHINES_DIR)
 	cp -a machines/* $(DESTDIR)$(MACHINES_DIR)
 	#cp macfand.service /usr/lib/systemd/system
-	sh macfand.service.gen > /usr/lib/systemd/system/macfand.service
-	perl ./util/updatemodel.pl
+	PREFIX=$(PREFIX) sh macfand.service.gen > $(DESTDIR)$(PREFIX)/lib/systemd/system/macfand.service
 
 	@echo " "
 	@echo "Done!"
@@ -61,4 +62,4 @@ uninstall:
 	rm -f $(DESTDIR)$(PREFIX)/macfand
 	$(ETC_DIR)/macfan.conf
 
-.PHONY: clean install uninstall
+.PHONY: all clean install uninstall

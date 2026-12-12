@@ -167,7 +167,7 @@ void scan_sensors(struct applesmc *smc, struct mfdconfig cfg)
         for (int j = 0; j < cfg.profile->defaultcfg->blacklist_cnt; j++)
             if (!strcmp(s->key, cfg.profile->defaultcfg->blacklist[j])) s->blacklisted = true;
         for (int j = 0; j < MAXSENSORS; j++) {
-            if (cfg.profile->sensordesc[j].id && !strcmp(s->key, cfg.profile->sensordesc[j].id)) {
+            if (cfg.profile->sensordesc[j].id[0] && !strcmp(s->key, cfg.profile->sensordesc[j].id)) {
                 strlcpy(s->name, cfg.profile->sensordesc[j].desc, sizeof(s->name));
                 break;
             }

@@ -1,0 +1,72 @@
+# Macfand and MacControl Roadmap
+
+## Current checkpoint
+
+Branch: `dev-applesmc-hwmon-safety`. Candidate baseline: `216c315`. At the starting audit, `make` and `sh tests/run-hwmon.sh` pass. This is synthetic qualification only; no physical fan-control qualification has occurred.
+
+Working changes under qualification: inline bounded profile strings, improved Makefile, initial single-threaded read-only D-Bus dispatch, profile error cleanup, and tests. No changes committed/pushed.
+
+Latest verification: `make clean && make` passes warning-free; `tests/run-hwmon.sh` passes legacy and modern fixtures; `tests/run-profile.sh` passes missing/malformed/empty/unsupported profiles, overlong profile path, config sensor count/string truncation, profile array caps and MacPro5,1. The profile suite also passes with ASan+UBSan (`ASAN_OPTIONS=detect_leaks=0`); LeakSanitizer itself faults in this environment. Private D-Bus test passes GetVersion/GetStatus, duplicate name rejection, unsupported method, and 500 serial GetVersion requests. It does not yet test loss/restart/reconnection, multiple simultaneous clients, malformed signatures, or daemon cooling deadlines.
+
+## Issue review
+
+- [#19](https://github.com/ablakely/macfand/issues/19): verified against the upstream applesmc hwmon conversion patch: temperature inputs/labels remain standard, fan output becomes `fanN_target`, manual control becomes `pwmN_enable`, and `fanN_safe` remains a nonstandard extra attribute. Applesmc automatic/manual values are 2/1, matching this candidate. Fixture gaps remain for disappearing attributes, permissions and multiple hwmon devices.
+- [#20 / PR](https://github.com/ablakely/macfand/pull/20): upstream `macsmc_hwmon` source confirms fan writes require module `fan_control`, validate SMC min/max, switch manual with mode key 1 for a valid target, and return to automatic via target 0/mode key 0. These semantics differ from applesmc `pwmN_enable`; do not reuse applesmc control logic for T2. PR external-sensor identity and label parsing still need review. T2 support remains unimplemented and unqualified.
+- [#4](https://github.com/ablakely/macfand/issues/4): historical MacPro5,1 profile-load crash. Audit current profile allocation/parsing and add malformed/missing profile tests.
+- Older closed issues include #2/#3 systemd executable path, #5 negative RPM conversion, #15 sensor count overflow, and #16 `(null)` config values. Preserve those fixes and add regression coverage where relevant.
+
+## Phase 1: macfand safety and qualification
+
+- Audit allocation, config validation/reload, model profile selection, bounds, sensor freshness/disappearance, partial writes, shutdown and service lifecycle.
+- Expand synthetic hwmon fixtures and failure injection. Add warning-clean, sanitizer, and static-analysis runs where available.
+- Verify legacy `fanN_output`/`fanN_manual` and modern `fanN_target`/`pwmN_enable` semantics by attributes and driver source, not kernel version.
+- Add safe error propagation instead of process exits in reusable discovery/control paths.
+- Validate fan bounds from hardware; never guess limits.
+- Keep emergency policy explicit: maximum cooling only when the control path and bounds are validated; otherwise return to firmware control where possible.
+- Physical qualification remains blocked pending a separate procedure and explicit activation authorization.
+
+## Phase 2: thermal policy
+
+Multiple sensor groups, independent fans, freshness/plausibility, interpolation, hysteresis, acceleration/deceleration limits, emergency override, per-model limits, profiles (Apple automatic, Quiet, Balanced, Performance, Maximum cooling), logging and history. Quiet must not override safety. Preserve firmware CPU/GPU thermal protections; do not wake runtime-suspended GPUs for monitoring.
+
+## Phase 3: macfand D-Bus
+
+Implement a stable versioned system-bus API for read-only capabilities/status/events and validated profile/config/reload/automatic-control requests. Read status without root; authorize mutations via Polkit. Include bounded inputs, stable errors, discovery, rate limits, and disconnect/bus-loss independence. The daemon remains the sole owner of fan writes. Initial API implementation started in `src/dbus_api.c`; method contract: `org.maccontrol.Macfand1` at `/org/maccontrol/Macfand1`, with `GetVersion` and `GetStatus`. Not yet integrated into main loop, service activation, or regression tested; do not claim an operational bus API yet.
+
+## Phase 4: MacControl integration
+
+Keep components modular:
+
+- `macfand`: standalone thermal daemon.
+- `maccontrold`: privileged platform service coordinating Linux graphics, CPU/power, battery, display/backlight, inventory and diagnostics interfaces; no driver reimplementation.
+- `macctl`: unprivileged unified CLI communicating with responsible services, explicit unsupported-capability errors, human and versioned JSON output.
+- `mac-applet`: separate GTK app/repository; Xorg/i3, tray, HiDPI, capability-aware; no direct sysfs writes and never root.
+- `mac-overview`: separate optional userspace app/repository; i3 IPC, Xorg/Picom, Touchégg; previews/animations constrained by X11 and measured on Intel Iris Pro.
+- `linux-crackbook`: separately maintained kernel project; do not modify or depend on it for ordinary macfand operation.
+
+Do not create remote repositories without owner authorization. Prepare bootstrap plans in this repository. Do not force Radeon runtime PM, alter GMUX/PCI power, or power off Radeon. Graphics policies are only exposed when supported. Prefer UPower, logind, switcheroo-control and standard kernel interfaces. Never write undocumented SMC keys.
+
+## Phase 5: CLI contract
+
+Commands proposed in the owner roadmap (`status`, `info`, sensors, diagnostics; fan/GPU/power/battery/display/keyboard/overview operations) are contracts, not guarantees of capability. Status needs no sudo; mutations go through authorized services; session controls remain per-user.
+
+## Phase 6: applet plan
+
+GTK control panel/tray with Overview, Cooling, Graphics, CPU/Power, Battery, Display, Keyboard/Trackpad/Gestures, Hardware and Diagnostics pages. Native theme, Retina scaling, low idle use, capability-aware controls, history and classic system-profiler-inspired inventory. macfand must never depend on it.
+
+## Phase 7: overview plan
+
+i3 IPC workspace map preserving tiling layouts, selection/search/drag, hidden-workspace cached previews, floating/scratchpad and multi-monitor handling. Investigate XComposite/XDamage/Picom composition; document unmapped-window limits. Smooth 60 Hz at Retina is a target requiring measurement, not a qualification claim. Integrate with Touchégg without replacing i3/Picom or requiring Radeon. Provide cancellation and reduced motion.
+
+## Phase 8: packaging
+
+Preserve `macfand-git`; audit PKGBUILD backup behavior, standard `/usr` paths, service lifecycle, config/profile ownership and upgrades. Plan independent packages `macfand`, `maccontrold`, `macctl`, `mac-applet`, `mac-overview`, `linux-crackbook`, and headers. Future signed Arch repositories must remain optional; macfand builds on standard Linux. Debian and other distro packaging follow later.
+
+## Next tasks
+
+1. Make build flags warning-clean and fix Makefile packaging/path defects without changing runtime behavior.
+2. Expand fixture coverage and test discovery/error paths.
+3. Audit config/profile parsing and repair concrete memory safety defects.
+4. Review issue #20 against current driver ABI and decide the safe portable subset.
+5. Specify D-Bus API before implementation; then implement daemon-side API and authorization.
+6. Complete integration/bootstrap plans while progressing executable macfand work.
