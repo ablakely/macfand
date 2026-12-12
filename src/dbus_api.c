@@ -239,7 +239,7 @@ static int method_set_profile(sd_bus_message *m, void *userdata, sd_bus_error *r
     (void)ret_error;
     const char *profile = NULL;
     int r = sd_bus_message_read(m, "s", &profile);
-    if (r < 0 || !profile || strlen(profile) >= 32)
+    if (r < 0 || !profile || strnlen(profile, 32) >= 32)
         return sd_bus_reply_method_errorf(m, "org.maccontrol.Macfand1.Error.InvalidArgument",
                                           "profile identifier is invalid");
     bool supported = false;

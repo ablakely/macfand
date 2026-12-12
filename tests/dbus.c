@@ -204,6 +204,13 @@ int main(void)
     sd_bus_message_unref(reply); reply = NULL;
     assert(sd_bus_call_method(client, "org.maccontrol.Macfand1", "/org/maccontrol/Macfand1",
         "org.maccontrol.Macfand1", "SetProfile", NULL, &reply, "s", "unsupported") < 0);
+    sd_bus_error invalid_profile_error = SD_BUS_ERROR_NULL;
+    assert(sd_bus_call_method(client, "org.maccontrol.Macfand1", "/org/maccontrol/Macfand1",
+        "org.maccontrol.Macfand1", "SetProfile", &invalid_profile_error, NULL, "s",
+        "this-profile-identifier-is-longer-than-the-bound") < 0);
+    assert(invalid_profile_error.name && !strcmp(invalid_profile_error.name,
+        "org.maccontrol.Macfand1.Error.InvalidArgument"));
+    sd_bus_error_free(&invalid_profile_error);
     assert(sd_bus_call_method(client, "org.maccontrol.Macfand1", "/org/maccontrol/Macfand1",
         "org.maccontrol.Macfand1", "SetProfile", NULL, &reply, "i", 42) < 0);
     atomic_store(&polkit_authorized, 0);
