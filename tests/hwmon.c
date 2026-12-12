@@ -112,6 +112,7 @@ int main(int argc, char **argv)
     assert(scan_sensors(&smc, cfg) == 0);
     assert(smc.sensor_cnt == 3); /* includes a sparse sensor index */
     read_sensors(&smc, cfg);
+    assert(smc.observation_time_valid && smc.observation_usec > 0);
     assert(smc.active_sensors == 2); /* ignore invalid negative sentinel */
     static const char nul_sensor[] = {'6','5','0','0','0','\0','j','u','n','k','\n'};
     put_bytes(smc.sensors[0].fname, nul_sensor, sizeof(nul_sensor));
@@ -130,6 +131,7 @@ int main(int argc, char **argv)
     inject_clock_error = 1;
     read_sensors(&smc, cfg);
     assert(!inject_clock_error && smc.sensors[0].valid && smc.fans[0].actual_valid);
+    assert(!smc.observation_time_valid);
     assert(smc.sensors[0].last_valid_usec == last_good_sensor_sample);
     assert(smc.fans[0].actual_last_valid_usec == last_good_rpm_sample);
     /* A failed monotonic clock read must not erase the last timestamped sample. */
@@ -139,6 +141,7 @@ int main(int argc, char **argv)
     assert(smc.fans[0].actual_last_valid_usec == last_good_rpm_sample);
     put(argv[1], "fan1_input", "not-a-number\n");
     read_sensors(&smc, cfg);
+    assert(smc.observation_time_valid);
     assert(!smc.fans[0].actual_valid);
     assert(smc.fans[0].actual_last_valid_usec == last_good_rpm_sample);
     put(argv[1], "fan1_input", "2000\n");

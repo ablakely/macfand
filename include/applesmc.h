@@ -98,6 +98,8 @@ struct applesmc
     enum macfand_control_fault_reason control_fault_reason;
     int    control_fault_fan_id;
     int    emergency_temp;
+    uint64_t observation_usec;
+    bool observation_time_valid;
     enum macfand_profile profile;
     struct thermal_sample history[THERMAL_HISTORY_CAPACITY];
     unsigned history_next;

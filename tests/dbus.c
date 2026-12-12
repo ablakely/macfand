@@ -206,6 +206,7 @@ int main(void)
     strcpy(sensors[0].key, "TCXC"); strcpy(sensors[1].key, "TG0D");
     struct applesmc smc = { .fan_cnt=2, .sensor_cnt=3, .active_sensors=1, .temp_max=61.5f,
                             .emergency_temp=90,
+                            .observation_usec=1, .observation_time_valid=true,
                             .detected_model_id="MacBookPro11,5", .profile_model_id="macbookpro11,5",
                             .fans=fans, .sensors=sensors };
     strlcpy(smc.path, fixture_dir, sizeof(smc.path));
@@ -249,9 +250,17 @@ int main(void)
     assert(strstr(status, "\"emergency\":false"));
     assert(strstr(status, "\"control_fault\":false"));
     assert(strstr(status, "\"control_fault_reason\":\"none\""));
+    assert(strstr(status, "\"observation_age_usec\":") && !strstr(status, "\"observation_age_usec\":null"));
     assert(strstr(status, "\"model_id\":\"MacBookPro11,5\""));
     assert(strstr(status, "\"profile_model_id\":\"macbookpro11,5\""));
     sd_bus_message_unref(reply); reply = NULL;
+    smc.observation_time_valid = false;
+    assert(sd_bus_call_method(client, "org.maccontrol.Macfand1", "/org/maccontrol/Macfand1",
+        "org.maccontrol.Macfand1", "GetStatus", NULL, &reply, "") >= 0);
+    assert(sd_bus_message_read(reply, "s", &status) > 0);
+    assert(strstr(status, "\"observation_age_usec\":null"));
+    sd_bus_message_unref(reply); reply = NULL;
+    smc.observation_time_valid = true;
     smc.detected_model_id[0] = '\0';
     assert(sd_bus_call_method(client, "org.maccontrol.Macfand1", "/org/maccontrol/Macfand1",
         "org.maccontrol.Macfand1", "GetStatus", NULL, &reply, "") >= 0);

@@ -278,6 +278,8 @@ void read_sensors(struct applesmc *smc, struct mfdconfig cfg)
     int timestamp_valid = clock_gettime(CLOCK_MONOTONIC, &now) == 0;
     uint64_t sample_usec = timestamp_valid
         ? (uint64_t)now.tv_sec * 1000000U + (uint64_t)now.tv_nsec / 1000U : 0;
+    smc->observation_usec = sample_usec;
+    smc->observation_time_valid = timestamp_valid;
     float sum = 0;
     smc->active_sensors = 0;
     smc->temp_max = NAN;
