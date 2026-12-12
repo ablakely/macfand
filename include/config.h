@@ -19,7 +19,7 @@
 #define SENSKEY_MAXLEN	16
 #define MAXFANS         18
 #define MAXSENSORS      100
-#define MACHINESDIR     "/usr/local/macfand/machines"
+#define MACHINESDIR     "/usr/share/macfand/machines"
 
 #define max(a,b)	(a > b ? a : b)
 #define min(a,b)	(a < b ? a : b)

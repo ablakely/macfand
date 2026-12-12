@@ -10,6 +10,8 @@ Latest verification: clean default build warning-free; optional `WITH_DBUS=0` bu
 
 Thermal fixture assertions additionally verify inverted threshold and contradictory RPM policy fail hot, critical override reaches the actual validated fixture maximum, and requests exceeding observed hardware min/max stay clamped. `cppcheck`, `clang`, and `scan-build` are not installed on this host.
 
+Packaging follow-up: unified the profile location at `/usr/share/macfand/machines`, declared `libsystemd` for the default D-Bus-enabled AUR build, added `backup=('etc/macfand.conf')`, fixed staged `/etc` and systemd directory creation, and repaired uninstall paths. `make install` and `make uninstall` passed under a temporary DESTDIR with `/usr` prefix; no files were installed into the host.
+
 Optional dependency verification: `make clean && make WITH_DBUS=0` succeeds without libsystemd linkage, followed by the default D-Bus-enabled clean build. Private-bus smoke suite now passes four concurrent clients, client disconnect/reconnect, duplicate name, unknown method and serial traffic. Main-daemon bus restart/reconnect remains untested. The control loop now uses a monotonic sensor deadline and bounds bus wait by remaining poll time; timing under load still needs end-to-end fixture measurement.
 
 ## Issue review

@@ -50,10 +50,13 @@ install:
 	mkdir -p $(DESTDIR)$(MANPREFIX)/man1
 	cp macfand.1 $(DESTDIR)$(MANPREFIX)/man1/macfand.1
 	chmod 644 $(DESTDIR)$(MANPREFIX)/man1/macfand.1
-	install -Dm644 macfand.conf $(DESTDIR)$(ETC_DIR)/macfand.conf
+	mkdir -p $(DESTDIR)$(ETC_DIR)
+	sed 's!/usr/share/macfand/machines!$(MACHINES_DIR)!' macfand.conf > $(DESTDIR)$(ETC_DIR)/macfand.conf
+	chmod 644 $(DESTDIR)$(ETC_DIR)/macfand.conf
 	mkdir -p $(DESTDIR)$(MACHINES_DIR)
 	cp -a machines/* $(DESTDIR)$(MACHINES_DIR)
 	#cp macfand.service /usr/lib/systemd/system
+	mkdir -p $(DESTDIR)$(PREFIX)/lib/systemd/system
 	PREFIX=$(PREFIX) sh macfand.service.gen > $(DESTDIR)$(PREFIX)/lib/systemd/system/macfand.service
 
 	@echo " "
@@ -66,7 +69,8 @@ install:
 	@echo "   sudo systemctl enable --now macfand"
 
 uninstall:
-	rm -f $(DESTDIR)$(PREFIX)/macfand
-	$(ETC_DIR)/macfan.conf
+	rm -f $(DESTDIR)$(PREFIX)/bin/macfand
+	rm -f $(DESTDIR)$(MANPREFIX)/man1/macfand.1
+	rm -f $(DESTDIR)$(PREFIX)/lib/systemd/system/macfand.service
 
 .PHONY: all clean install uninstall

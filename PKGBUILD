@@ -9,12 +9,13 @@ pkgdesc="Mac fan control daemon"
 arch=(x86_64 i686)
 url="https://github.com/ablakely/${_pkgname}.git"
 license=('MIT')
-depends=(libconfig)
+depends=(libconfig libsystemd)
 makedepends=(git make)
 provides=("${_pkgname}")
 conflicts=("${_pkgname}")
 source=("git+$url")
 options=(!debug strip)
+backup=('etc/macfand.conf')
 md5sums=('SKIP')
 
 pkgver() {
@@ -44,8 +45,7 @@ package() {
     # Install systemd unit
     PREFIX=/usr sh ./macfand.service.gen > macfand.service
     install -Dm644 macfand.service "$pkgdir/usr/lib/systemd/system/macfand.service"
-
-    # Update model list (⚠ don’t use sudo in PKGBUILD)
-    perl ./util/updatemodel.pl "$pkgdir/etc/macfand.conf" "$pkgdir/usr/share/$pkgname/machines/"
+    install -d "$pkgdir/usr/share/macfand/machines"
+    cp -a machines/. "$pkgdir/usr/share/macfand/machines/"
 }
 
