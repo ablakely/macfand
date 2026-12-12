@@ -20,6 +20,7 @@
 #define MAXFANS         18
 #define MAXSENSORS      100
 #define MAX_HISTORY_SAMPLES 60
+#define MAX_POLLING_INTERVAL_SECONDS 60
 #define MACHINESDIR     "/usr/share/macfand/machines"
 
 #define max(a,b)	(a > b ? a : b)

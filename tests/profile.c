@@ -109,6 +109,18 @@ int main(int argc, char **argv)
         free(cfg.modelID);
         return 0;
     }
+    if (!strcmp(argv[2], "intervalbad")) {
+        struct mfdconfig parsed = read_cfg(cfg, argv[1]);
+        assert(parsed.valid && parsed.pollingInterval == 5);
+        free(cfg.modelID);
+        return 0;
+    }
+    if (!strcmp(argv[2], "intervalmax")) {
+        struct mfdconfig parsed = read_cfg(cfg, argv[1]);
+        assert(parsed.valid && parsed.pollingInterval == MAX_POLLING_INTERVAL_SECONDS);
+        free(cfg.modelID);
+        return 0;
+    }
     if (!strcmp(argv[2], "alloc-profile")) {
         test_fail_calloc_on(1);
         assert(!read_profile(cfg, "macpro5,1"));

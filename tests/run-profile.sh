@@ -15,6 +15,8 @@ printf 'config: { rampup_step = -1; };\n' > "$tmp/profiles/macfand-rampupbad.con
 printf 'config: { emergency_temp = 80; };\n' > "$tmp/profiles/macfand-emergency.conf"
 printf 'config: { emergency_temp = 91; };\n' > "$tmp/profiles/macfand-emergencybad.conf"
 printf 'config: { log_level = 99; };\n' > "$tmp/profiles/macfand-loglevelbad.conf"
+printf 'config: { polling_interval = 2147483647; };\n' > "$tmp/profiles/macfand-intervalbad.conf"
+printf 'config: { polling_interval = 60; };\n' > "$tmp/profiles/macfand-intervalmax.conf"
 cat > "$tmp/profiles/macfand.conf" <<'EOF'
     config: { polling_interval = 0; rampdown_deadband = 100; rampdown_step = 250; rampup_step = 100; temp_hysteresis = 1; history_samples = 12; log_level = 2; fan_ctrl = ({ fan_sensors = ("TCXC", "TG0D"); }); };
 EOF
@@ -91,6 +93,8 @@ done
 "$tmp/profile-test" "$tmp/profiles/macfand-emergency.conf" emergencyconfig
 "$tmp/profile-test" "$tmp/profiles/macfand-emergencybad.conf" emergencyconfigbad
 "$tmp/profile-test" "$tmp/profiles/macfand-loglevelbad.conf" loglevelbad
+"$tmp/profile-test" "$tmp/profiles/macfand-intervalbad.conf" intervalbad
+"$tmp/profile-test" "$tmp/profiles/macfand-intervalmax.conf" intervalmax
 "$tmp/profile-test" "$tmp/profiles" emergencyprofile
 "$tmp/profile-test" "$tmp/profiles" emergencybadprofile
 "$tmp/profile-test" "$PWD/macfand.conf" configdefaults

@@ -89,7 +89,14 @@ struct mfdconfig read_cfg(struct mfdconfig config, char *file)
 
     if (config_lookup_int(cf, "config.polling_interval", &intbase))
     {
-        config.pollingInterval = intbase > 0 ? intbase : 5;
+        if (intbase > 0 && intbase <= MAX_POLLING_INTERVAL_SECONDS)
+            config.pollingInterval = intbase;
+        else {
+            if (intbase > MAX_POLLING_INTERVAL_SECONDS)
+                fprintf(stderr, "Ignoring out-of-range config.polling_interval (expected 1..%d seconds)\n",
+                        MAX_POLLING_INTERVAL_SECONDS);
+            config.pollingInterval = 5;
+        }
     }
     else
     {
