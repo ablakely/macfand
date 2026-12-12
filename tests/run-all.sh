@@ -8,5 +8,6 @@ sh tests/run-hwmon.sh
 sh tests/run-discovery-fail.sh
 sh tests/run-dbus.sh
 sh tests/run-daemon-bus.sh
+sh tests/run-aur-package.sh
 sh tests/run-install.sh
 echo 'all macfand regression tests PASS'

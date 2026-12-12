@@ -1,0 +1,27 @@
+#!/bin/sh
+set -eu
+cd "$(dirname "$0")/.."
+tmp=$(mktemp -d)
+trap 'rm -rf "$tmp"' EXIT HUP INT TERM
+
+bash -n PKGBUILD
+make -j2
+pkgdir="$tmp/pkg"
+srcdir=$(dirname "$PWD")
+export pkgdir srcdir
+bash -c 'source ./PKGBUILD; package'
+
+[ -x "$pkgdir/usr/bin/macfand" ]
+[ -f "$pkgdir/etc/macfand.conf" ]
+[ -f "$pkgdir/usr/share/licenses/macfand-git/LICENSE" ]
+[ -f "$pkgdir/usr/share/doc/macfand-git/README.md" ]
+[ -f "$pkgdir/usr/share/man/man1/macfand.1" ]
+[ -f "$pkgdir/usr/share/polkit-1/actions/org.maccontrol.macfand.policy" ]
+[ -f "$pkgdir/usr/lib/systemd/system/macfand.service" ]
+grep -q '^ExecStart=/usr/bin/macfand -n -d$' \
+    "$pkgdir/usr/lib/systemd/system/macfand.service"
+diff -qr machines "$pkgdir/usr/share/macfand/machines"
+cmp macfand.conf "$pkgdir/etc/macfand.conf"
+makepkg --printsrcinfo > "$tmp/.SRCINFO"
+grep -q '^\s*backup = etc/macfand.conf$' "$tmp/.SRCINFO"
+echo 'AUR package staging tests PASS'

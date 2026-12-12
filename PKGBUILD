@@ -45,9 +45,12 @@ package() {
     install -Dm644 data/org.maccontrol.macfand.policy \
         "$pkgdir/usr/share/polkit-1/actions/org.maccontrol.macfand.policy"
 
-    # Install systemd unit
-    PREFIX=/usr sh ./macfand.service.gen > macfand.service
-    install -Dm644 macfand.service "$pkgdir/usr/lib/systemd/system/macfand.service"
+    # Generate the unit directly in the package root; do not leave generated
+    # build artifacts in the source checkout.
+    install -d "$pkgdir/usr/lib/systemd/system"
+    PREFIX=/usr sh ./macfand.service.gen > \
+        "$pkgdir/usr/lib/systemd/system/macfand.service"
+    chmod 644 "$pkgdir/usr/lib/systemd/system/macfand.service"
     install -d "$pkgdir/usr/share/macfand/machines"
     cp -a machines/. "$pkgdir/usr/share/macfand/machines/"
 }
