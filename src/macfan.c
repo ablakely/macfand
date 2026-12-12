@@ -88,7 +88,14 @@ static int check_competing_fan_controller(void)
     struct dirent *entry;
     pid_t self = getpid();
     int conflict = 0;
-    while ((entry = readdir(proc))) {
+    int scan_failed = 0;
+    for (;;) {
+        errno = 0;
+        entry = readdir(proc);
+        if (!entry) {
+            if (errno) scan_failed = 1;
+            break;
+        }
         if (!isdigit((unsigned char)entry->d_name[0])) continue;
         char *end = NULL;
         errno = 0;
@@ -97,12 +104,25 @@ static int check_competing_fan_controller(void)
         char path[PATH_MAX];
         int n = snprintf(path, sizeof(path), "%s/%ld/comm", PROC_DIR, pid);
         if (n < 0 || (size_t)n >= sizeof(path)) continue;
+        errno = 0;
         FILE *fp = fopen(path, "r");
-        if (!fp) continue; /* process exited or is hidden while scanning */
+        if (!fp) {
+            if (errno != ENOENT && errno != ESRCH) {
+                fprintf(stderr, "Cannot inspect process entry %s: %s\n", path, strerror(errno));
+                scan_failed = 1;
+                break;
+            }
+            continue; /* process exited while scanning */
+        }
         char comm[64];
         int ok = fgets(comm, sizeof(comm), fp) != NULL;
-        fclose(fp);
-        if (!ok) continue;
+        int read_failed = ferror(fp);
+        if (fclose(fp)) read_failed = 1;
+        if (!ok || read_failed) {
+            fprintf(stderr, "Cannot read process identity from %s\n", path);
+            scan_failed = 1;
+            break;
+        }
         comm[strcspn(comm, "\r\n")] = 0;
         for (size_t i = 0; i < sizeof(names) / sizeof(names[0]); i++) {
             if (!strcmp(comm, names[i])) {
@@ -115,6 +135,10 @@ static int check_competing_fan_controller(void)
         if (conflict) break;
     }
     closedir(proc);
+    if (scan_failed) {
+        fprintf(stderr, "Process table inspection failed; refusing fan-control startup\n");
+        return -1;
+    }
     return conflict;
 }
 

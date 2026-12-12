@@ -52,6 +52,15 @@ fi
 grep -q 'Cannot inspect process table' "$tmp/proc-unavailable.log"
 [ ! -e "$tmp/macfand.pid" ]
 mkdir -p "$tmp/proc"
+mkdir -p "$tmp/proc/4243/comm"
+if "$tmp/macfand-test" -n -d >"$tmp/proc-unreadable.log" 2>&1; then
+    echo 'macfand unexpectedly started with an unreadable process identity' >&2
+    exit 1
+fi
+grep -q 'Process table inspection failed' "$tmp/proc-unreadable.log"
+[ ! -e "$tmp/macfand.pid" ]
+[ "$(cat "$hw/hwmon0/pwm1_enable")" = 2 ]
+rm -rf "$tmp/proc/4243"
 mkdir -p "$tmp/proc/4242"
 for controller in mbpfan macfanctld macfan fancontrol thinkfan; do
     printf '%s\n' "$controller" > "$tmp/proc/4242/comm"
