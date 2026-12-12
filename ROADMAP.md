@@ -2,7 +2,7 @@
 
 ## Current checkpoint
 
-Branch: `dev-applesmc-hwmon-safety`; checkpoint `9c7e968` is pushed. Current working changes refresh issue #19 and PR #20 findings against current upstream Linux sources. `master` is unchanged.
+Branch: `dev-applesmc-hwmon-safety`; checkpoint `971b2ef` is pushed. Current working changes expand the client/service ownership contracts and repository bootstrap plans. `master` is unchanged.
 
 **Safety boundary:** qualification is synthetic only. `mbpfan` remains the physical fan controller. Macfand has not been started against real fan sysfs, no kernel/firmware/boot state was changed, and Radeon power was not touched.
 
