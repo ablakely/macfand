@@ -20,6 +20,8 @@ bash -c 'source ./PKGBUILD; package'
 [ -f "$pkgdir/usr/share/doc/macfand-git/docs/dbus-interface.md" ]
 [ -f "$pkgdir/usr/share/doc/macfand-git/docs/physical-qualification.md" ]
 [ -f "$pkgdir/usr/share/doc/macfand-git/docs/maccontrol-integration.md" ]
+[ -f "$pkgdir/usr/share/doc/macfand-git/docs/package-repository-plan.md" ]
+[ -f "$pkgdir/usr/share/doc/macfand-git/docs/maintenance.md" ]
 [ -f "$pkgdir/usr/share/man/man1/macfand.1" ]
 [ -f "$pkgdir/usr/share/polkit-1/actions/org.maccontrol.macfand.policy" ]
 [ -f "$pkgdir/usr/lib/systemd/system/macfand.service" ]

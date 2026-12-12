@@ -50,6 +50,10 @@ package() {
         "$pkgdir/usr/share/doc/$pkgname/docs/physical-qualification.md"
     install -Dm644 docs/maccontrol-integration.md \
         "$pkgdir/usr/share/doc/$pkgname/docs/maccontrol-integration.md"
+    install -Dm644 docs/package-repository-plan.md \
+        "$pkgdir/usr/share/doc/$pkgname/docs/package-repository-plan.md"
+    install -Dm644 docs/maintenance.md \
+        "$pkgdir/usr/share/doc/$pkgname/docs/maintenance.md"
     install -Dm644 macfand.1 "$pkgdir/usr/share/man/man1/macfand.1"
     install -Dm644 data/org.maccontrol.macfand.policy \
         "$pkgdir/usr/share/polkit-1/actions/org.maccontrol.macfand.policy"
