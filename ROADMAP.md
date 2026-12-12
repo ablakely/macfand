@@ -2,11 +2,11 @@
 
 ## Current checkpoint
 
-Branch: `dev-applesmc-hwmon-safety`; checkpoint `8da581c` is pushed. The current working changes add validated, configurable history retention. `master` is unchanged.
+Branch: `dev-applesmc-hwmon-safety`; checkpoint `6ddae40` is pushed. Current changes preserve single-instance ownership across SIGHUP re-exec. `master` is unchanged.
 
 **Safety boundary:** qualification is synthetic only. `mbpfan` remains the physical fan controller. Macfand has not been started against real fan sysfs, no kernel/firmware/boot state was changed, and Radeon power was not touched.
 
-**Builds:** clean D-Bus-enabled `make` and optional `make WITH_DBUS=0` pass warning-free; GCC `-fanalyzer` reports no findings in control, D-Bus, discovery, and config sources. Profile/config, discovery-failure, hwmon, private D-Bus (including short authorization timeout), and daemon/bus restart/deadline suites pass normally. Updated profile/config, discovery-failure, hwmon, and D-Bus suites pass ASan/UBSan (`ASAN_OPTIONS=detect_leaks=0`). LeakSanitizer is disabled because it faults in this host environment. `cppcheck`, `clang`, and `scan-build` are not installed.
+**Builds:** clean D-Bus-enabled `make` and optional `make WITH_DBUS=0` pass warning-free; GCC `-fanalyzer` reports no findings in control, D-Bus, discovery, and config sources. Profile/config, discovery-failure, hwmon, private D-Bus (including short authorization timeout), and daemon/bus restart/deadline suites pass normally. Profile/config, hwmon, D-Bus, and daemon restart/deadline tests pass ASan/UBSan (`ASAN_OPTIONS=detect_leaks=0`). LeakSanitizer is disabled because it faults in this host environment. `cppcheck`, `clang`, and `scan-build` are not installed.
 
 **Profile/config coverage:** missing, malformed, empty and unsupported profiles; path traversal; long paths/strings; oversized fan/sensor lists; invalid top-level config; MacPro5,1 profile behavior; and thermal-history retention defaults, explicit disable, bounded count and invalid-value fallback. Failure paths return errors and clean profile/discovery allocations.
 
@@ -20,6 +20,8 @@ Thermal policy accepts `config.temp_hysteresis` in the bounded range 0–10 °C;
 
 **D-Bus:** version/status/capabilities/fan/sensor/history/profile methods are exercised over a private bus. Tests cover signatures, malformed/unknown calls, duplicate name/process ownership, concurrent and serial traffic, PolicyKit allow/deny, unsupported profiles, caller disconnect during delayed authorization, eight pending requests with a ninth rejected `Busy`, authority timeout and authority absence returning `AuthorizationUnavailable`, read-only status availability without Polkit, recovery after timeout, bus absent at startup, bus restart/re-registration, and shutdown restoration. Normal and ASan/UBSan builds pass for both normal and shortened test timeouts. Four continuous clients issue calls while six repeated one-second synthetic cooling writes are measured; three runs observed maximum intervals of 1.002–1.007 seconds on this host, below the 2-second fixture bound. This is evidence for the tested case, not a worst-case latency guarantee. Authorization uses an asynchronous 30-second Polkit call and five-second-bounded caller check; the action policy is installed only by the D-Bus build. No desktop Polkit agent flow was exercised.
 
+The private daemon fixture also sends SIGHUP during active control, confirms D-Bus ownership returns under the same PID, verifies a competing process remains rejected through re-exec, and checks clean PID-file removal on shutdown. This passes normally and under ASan/UBSan.
+
 `GetHistory` reads an in-memory ring with a hard 60-sample maximum; config controls retention (0 disables it). Samples are added once per control calculation and returned oldest first. Synthetic tests verify valid/invalid values, emergency state, ring wraparound, configured retention and invalid retention fallback. History is volatile.
 
 **Packaging:** PKGBUILD syntax, policy XML parsing, default/no-D-Bus staged `/usr` installs and uninstall were checked under temporary DESTDIR. The latest default staged install also verified the binary, `/etc/macfand.conf`, systemd unit, machine profiles, and Polkit action, then removed generated files. No host package files were installed. Profile path is `/usr/share/macfand/machines`; config backup behavior is preserved.
@@ -29,7 +31,7 @@ Thermal policy accepts `config.temp_hysteresis` in the bounded range 0–10 °C;
 ## Issue review
 
 - [#19](https://github.com/ablakely/macfand/issues/19): the issue reports Linux 7.3's conversion and relocation. The critical discovery detail is that resolving `/sys/class/hwmon/hwmonN/device` returns the platform node, while the attributes now live in the hwmon chip directory. The implementation retains the chip path and discovers the legacy or modern controls by actual attribute names/mode semantics. Upstream applesmc conversion changes output to `fanN_target`, manual mode to `pwmN_enable`, and leaves `fanN_safe` as a nonstandard extra attribute; modern automatic/manual values are 2/1. Synthetic tests exercise both layouts and unrelated hwmon candidates. Missing/read-only controls, malformed bounds, sensor disappearance and failed writes are rejected or force cooling/rollback as applicable.
-- [#20 / PR](https://github.com/ablakely/macfand/pull/20): upstream `macsmc_hwmon` source confirms fan writes require module `fan_control`, validate SMC min/max, switch manual with mode key 1 for a valid target, and return to automatic via target 0/mode key 0. These semantics differ from applesmc `pwmN_enable`; do not reuse applesmc control logic for T2. PR external-sensor identity and label parsing still need review. T2 support remains unimplemented and unqualified.
+- [#20 / PR](https://github.com/ablakely/macfand/pull/20): upstream `macsmc_hwmon` source confirms fan writes require module `fan_control`, validate SMC min/max, switch manual with mode key 1 for a valid target, and return to automatic via target 0/mode key 0. These semantics differ from applesmc `pwmN_enable`; do not reuse applesmc control logic for T2. PR external-sensor identity and label parsing require redesign before a distinct macsmc backend can be considered. T2 support remains unimplemented and unqualified.
 
 PR #20 diff review: useful candidates are hottest-sensor policy, explicit validity, target clamping from actual min/max, gradual rampdown with immediate rampup, and config backup. Do not transplant code wholesale: its external sensor registry is process-global and capped, uses `atoi` for sysfs values (accepts malformed input), and directly polls arbitrary hwmon sensors such as `amdgpu:junction` without runtime-suspend awareness; that can violate the no-wake requirement. Its label parsing assumes a parenthesized SMC key; add strict parser tests if this backend is pursued. Its `release_fans` writes target zero for macsmc (correct per driver) but legacy applesmc control release must continue to use legacy manual mode. No T2 physical qualification is supplied for this host.
 
@@ -88,7 +90,7 @@ Preserve `macfand-git`; audit PKGBUILD backup behavior, standard `/usr` paths, s
 
 ## Next tasks
 
-1. Add further fan mode/attribute disappearance permutations and syscall errno injection; current fixtures cover a short target write, post-discovery target disappearance, `/dev/full`, directory substitution, permission modes, external mode changes, and sensor disappearance but do not emulate every sysfs errno.
-2. Add sensor age thresholds and verify stale samples fail hot using synthetic monotonic-clock fixtures.
-3. Reassess whether a bounded stale-data grace period is safer than the current immediate maximum response; any grace period requires explicitly configured opt-in, monotonic age tests, and fail-hot timeout.
-4. Continue lifecycle/concurrency audit, then package/policy qualification and remaining MacControl contracts.
+1. Add targeted `read()` errno injection for `EINTR`, `EIO`, and short sysfs observations; keep invalid samples fail-hot.
+2. Audit lock acquisition and cleanup paths under daemonization, failed re-exec, and startup allocation/config errors.
+3. Keep the no-grace policy for missing/stale configured sensors: retaining old data would delay cooling after a sensor disappears, while the current pass immediately commands validated hardware maximum. Revisit only with concrete hardware evidence.
+4. Continue systemd/package upgrade qualification and D-Bus API event/health coverage, then advance MacControl integration contracts.

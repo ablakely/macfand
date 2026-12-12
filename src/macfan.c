@@ -15,6 +15,7 @@
 #include <sys/time.h>
 #include <sys/stat.h>
 #include <fcntl.h>
+#include <errno.h>
 #include <signal.h>
 #include <limits.h>
 #include <time.h>
@@ -39,6 +40,30 @@
 volatile sig_atomic_t running = 1;
 int lock_fd = -1;
 volatile sig_atomic_t reload = 0;
+
+static int adopt_reload_lock(void)
+{
+    const char *value = getenv("MACFAND_LOCK_FD");
+    if (!value || !*value) return 0;
+    char *end = NULL;
+    errno = 0;
+    long parsed = strtol(value, &end, 10);
+    if (errno || end == value || *end || parsed < 3 || parsed > INT_MAX) return -1;
+    int fd = (int)parsed;
+    struct stat actual, expected;
+    if (fcntl(fd, F_GETFD) < 0 || fstat(fd, &actual) < 0 || stat(PID_FILE, &expected) < 0 ||
+        actual.st_dev != expected.st_dev || actual.st_ino != expected.st_ino)
+        return -1;
+    char pidbuf[32] = {0};
+    ssize_t n = pread(fd, pidbuf, sizeof(pidbuf) - 1, 0);
+    char *pidend = NULL;
+    errno = 0;
+    long recorded = n > 0 ? strtol(pidbuf, &pidend, 10) : -1;
+    if (n <= 0 || errno || pidend == pidbuf || recorded != (long)getpid()) return -1;
+    if (unsetenv("MACFAND_LOCK_FD") < 0) return -1;
+    lock_fd = fd;
+    return 1;
+}
 
 
 struct mfdconfig cf;
@@ -102,6 +127,7 @@ int main(int argc, char *argv[])
 {
     init();
     int daemon = 1, fancy = 1, usef = 0;
+    int exit_status = EXIT_SUCCESS;
 
     signal(SIGCHLD, SIG_IGN);
     signal(SIGTSTP, SIG_IGN);
@@ -137,7 +163,12 @@ int main(int argc, char *argv[])
     }
 
     if (daemon) daemonize();
-    else {
+    int inherited_lock = lock_fd == -1 ? adopt_reload_lock() : 1;
+    if (inherited_lock < 0) {
+        fprintf(stderr, "Invalid inherited macfand instance lock\n");
+        return EXIT_FAILURE;
+    }
+    if (inherited_lock == 0) {
         lock_fd = open(PID_FILE, O_RDWR | O_CREAT, 0640);
         if (lock_fd < 0 || lockf(lock_fd, F_TLOCK, 0) < 0) {
             perror("macfand instance lock");
@@ -198,17 +229,23 @@ int main(int argc, char *argv[])
         {
             printf("Reloading...\n");
             restore_fans(smc);
-            /* Re-exec to reload without stale settings or leaked profiles.
-             * A daemonized process keeps its PID; systemd uses foreground mode. */
+            /* Preserve single-instance ownership through exec. */
+            char lock_value[32];
             if (lock_fd != -1) {
-                close(lock_fd);
-                lock_fd = -1;
-                unlink(PID_FILE);
+                snprintf(lock_value, sizeof(lock_value), "%d", lock_fd);
+                if (setenv("MACFAND_LOCK_FD", lock_value, 1) < 0) {
+                    perror("macfand reload lock handoff");
+                    exit_status = EXIT_FAILURE;
+                    running = 0;
+                    break;
+                }
             }
             execv("/proc/self/exe", argv);
             perror("macfand reload");
-            return EXIT_FAILURE;
-            reload = 0;
+            unsetenv("MACFAND_LOCK_FD");
+            exit_status = EXIT_FAILURE;
+            running = 0;
+            break;
         }
 
 #ifdef WITH_DBUS
@@ -256,5 +293,5 @@ int main(int argc, char *argv[])
     }
 
     printf("Exiting.\n");
-    return 0;
+    return exit_status;
 }

@@ -69,6 +69,20 @@ if DBUS_SYSTEM_BUS_ADDRESS="unix:path=$tmp/bus" "$tmp/macfand-test" -n -d >"$tmp
     exit 1
 fi
 
+# SIGHUP re-execs in place; PID and instance ownership must remain continuous.
+kill -HUP "$daemonpid"
+i=0
+until call_version 2>/dev/null; do
+    kill -0 "$daemonpid"
+    [ "$i" -lt 100 ] || { cat "$tmp/macfand.log" >&2; exit 1; }
+    sleep 0.05; i=$((i+1))
+done
+[ "$(cat "$tmp/macfand.pid")" = "$daemonpid" ]
+if DBUS_SYSTEM_BUS_ADDRESS="unix:path=$tmp/bus" "$tmp/macfand-test" -n -d >"$tmp/duplicate-reload.log" 2>&1; then
+    echo 'duplicate daemon acquired ownership during/after reload' >&2
+    exit 1
+fi
+
 # Sustain request traffic while measuring repeated control deadlines.
 python3 tests/measure-deadline.py "$hw/hwmon0/fan1_target" 3000 >"$tmp/deadline.log" & monitorpid=$!
 DBUS_SYSTEM_BUS_ADDRESS="unix:path=$tmp/bus" "$tmp/dbus-flood" 0 & flood1=$!
@@ -101,4 +115,5 @@ kill -TERM "$daemonpid"
 wait "$daemonpid"
 daemonpid=
 [ "$(cat "$hw/hwmon0/pwm1_enable")" = 2 ]
+[ ! -e "$tmp/macfand.pid" ]
 echo 'synthetic daemon D-Bus restart test PASS'
