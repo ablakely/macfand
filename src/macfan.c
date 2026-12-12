@@ -247,6 +247,9 @@ int main(int argc, char *argv[])
                 fprintf(stderr, "Fan control failed; stopping daemon safely\n");
                 running = 0;
             }
+#ifdef WITH_DBUS
+            if (bus) macfand_bus_publish_state(bus, smc);
+#endif
             logger(smc, cf, fancy, usef);
             next_control = now;
             next_control.tv_sec += cf.pollingInterval;

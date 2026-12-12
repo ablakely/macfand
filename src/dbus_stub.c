@@ -19,3 +19,9 @@ void macfand_bus_close(sd_bus *bus)
 {
     (void)bus;
 }
+
+void macfand_bus_publish_state(sd_bus *bus, const struct applesmc *smc)
+{
+    (void)bus;
+    (void)smc;
+}

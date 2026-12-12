@@ -38,11 +38,30 @@ static uint64_t dispatch_generation;
 static const char *const profile_names[PROFILE_COUNT] = {
     "configured", "apple-automatic", "quiet", "balanced", "performance", "maximum-cooling"
 };
+static bool published_state_valid;
+static bool published_emergency;
+static const char *published_health;
+static enum macfand_profile published_profile;
 
 static const char *profile_name(enum macfand_profile profile)
 {
     return profile >= MACFAND_PROFILE_CONFIGURED && profile <= MACFAND_PROFILE_MAXIMUM_COOLING
         ? profile_names[profile] : "configured";
+}
+
+void macfand_bus_publish_state(sd_bus *bus, const struct applesmc *smc)
+{
+    if (!bus || !smc) return;
+    const char *health = !smc->active_sensors ? "sensor-unavailable" :
+                         smc->emergency ? "emergency" : "healthy";
+    if (published_state_valid && (published_emergency != smc->emergency ||
+        published_profile != smc->profile || strcmp(published_health, health)))
+        (void)sd_bus_emit_signal(bus, OBJECT_PATH, INTERFACE, "ThermalStateChanged", "bss",
+            smc->emergency, health, profile_name(smc->profile));
+    published_state_valid = true;
+    published_emergency = smc->emergency;
+    published_profile = smc->profile;
+    published_health = health;
 }
 
 static int method_version(sd_bus_message *m, void *userdata, sd_bus_error *ret_error)
@@ -182,6 +201,7 @@ static void profile_requests_commit(void)
                                                "could not return every fan to firmware control");
                 else {
                     pending->smc->profile = MACFAND_PROFILE_APPLE_AUTOMATIC;
+                    macfand_bus_publish_state(sd_bus_message_get_bus(pending->call), pending->smc);
                     sd_bus_reply_method_return(pending->call, "s", pending->profile);
                 }
             } else {
@@ -195,6 +215,7 @@ static void profile_requests_commit(void)
                         pending->smc->profile = profiles[i];
                         break;
                     }
+                macfand_bus_publish_state(sd_bus_message_get_bus(pending->call), pending->smc);
                 sd_bus_reply_method_return(pending->call, "s", pending->profile);
             }
             profile_request_free(pending);
@@ -380,6 +401,7 @@ int macfand_bus_open(sd_bus **bus, struct applesmc *smc)
     if (r < 0) { sd_bus_unref(*bus); *bus = NULL; return r; }
     r = sd_bus_request_name(*bus, BUS_NAME, 0);
     if (r < 0) { sd_bus_unref(*bus); *bus = NULL; return r; }
+    published_state_valid = false;
     return r;
 }
 
@@ -412,4 +434,5 @@ void macfand_bus_close(sd_bus *bus)
         pending = next;
     }
     sd_bus_unref(bus);
+    published_state_valid = false;
 }

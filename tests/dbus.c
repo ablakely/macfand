@@ -18,6 +18,10 @@ static _Atomic int polkit_calls;
 static _Atomic int polkit_hold;
 static _Atomic int release_policy_calls;
 static _Atomic int deferred_policy_count_public;
+static _Atomic int thermal_state_signals;
+static _Atomic int emergency_state_signals;
+static _Atomic int healthy_state_signals;
+static _Atomic int polkit_emergency_mode;
 static sd_bus_message *deferred_policy_calls[8];
 static int deferred_policy_count;
 
@@ -67,9 +71,26 @@ static int profile_reply(sd_bus_message *reply, void *userdata, sd_bus_error *er
     return 0;
 }
 
-static int check_authorization(sd_bus_message *m, void *userdata, sd_bus_error *error)
+static int thermal_state_changed(sd_bus_message *message, void *userdata, sd_bus_error *error)
 {
     (void)userdata; (void)error;
+    int emergency;
+    const char *health, *profile;
+    assert(sd_bus_message_read(message, "bss", &emergency, &health, &profile) > 0);
+    assert(health && profile);
+    if (emergency && !strcmp(health, "emergency")) atomic_fetch_add(&emergency_state_signals, 1);
+    if (!emergency && !strcmp(health, "healthy")) atomic_fetch_add(&healthy_state_signals, 1);
+    atomic_fetch_add(&thermal_state_signals, 1);
+    return 0;
+}
+
+static int check_authorization(sd_bus_message *m, void *userdata, sd_bus_error *error)
+{
+    (void)error;
+    int emergency_mode = atomic_load(&polkit_emergency_mode);
+    struct applesmc *smc = userdata;
+    if (emergency_mode == 1) smc->emergency = true;
+    if (emergency_mode == 2) smc->emergency = false;
     assert(!strcmp(sd_bus_message_get_signature(m, true), "(sa{sv})sa{ss}us"));
     atomic_fetch_add(&polkit_calls, 1);
     int delay = atomic_load(&polkit_delay_us);
@@ -130,14 +151,17 @@ int main(void)
     smc.history[1] = (struct thermal_sample){.timestamp_usec=20,.temperature_max=NAN,.valid=false,.emergency=true};
     sd_bus *service = NULL, *duplicate = NULL, *client = NULL;
     assert(macfand_bus_open(&service, &smc) >= 0);
+    macfand_bus_publish_state(service, &smc); /* establish initial event baseline */
     server_bus = service;
     assert(sd_bus_add_object_vtable(server_bus, NULL, "/org/freedesktop/PolicyKit1/Authority",
-                                    "org.freedesktop.PolicyKit1.Authority", polkit_vtable, NULL) >= 0);
+                                    "org.freedesktop.PolicyKit1.Authority", polkit_vtable, &smc) >= 0);
     assert(sd_bus_request_name(server_bus, "org.freedesktop.PolicyKit1", 0) >= 0);
     pthread_t thread;
     assert(pthread_create(&thread, NULL, serve, NULL) == 0);
     assert(macfand_bus_open(&duplicate, &smc) < 0);
     assert(sd_bus_open_system(&client) >= 0);
+    assert(sd_bus_match_signal(client, NULL, NULL, "/org/maccontrol/Macfand1",
+        "org.maccontrol.Macfand1", "ThermalStateChanged", thermal_state_changed, NULL) >= 0);
     sd_bus_message *reply = NULL;
     assert(sd_bus_call_method(client, "org.maccontrol.Macfand1", "/org/maccontrol/Macfand1",
         "org.maccontrol.Macfand1", "GetVersion", NULL, &reply, "") >= 0);
@@ -192,6 +216,27 @@ int main(void)
     assert(sd_bus_call_method(client, "org.maccontrol.Macfand1", "/org/maccontrol/Macfand1",
         "org.maccontrol.Macfand1", "SetProfile", NULL, &reply, "s", "configured") >= 0);
     sd_bus_message_unref(reply); reply = NULL;
+    atomic_store(&polkit_emergency_mode, 1);
+    assert(sd_bus_call_method(client, "org.maccontrol.Macfand1", "/org/maccontrol/Macfand1",
+        "org.maccontrol.Macfand1", "SetProfile", NULL, &reply, "s", "configured") >= 0);
+    sd_bus_message_unref(reply); reply = NULL;
+    for (int i = 0; i < 100 && !atomic_load(&emergency_state_signals); i++) {
+        int processed = sd_bus_process(client, NULL);
+        assert(processed >= 0);
+        if (!processed) sd_bus_wait(client, 10000);
+    }
+    assert(atomic_load(&emergency_state_signals) > 0);
+    atomic_store(&polkit_emergency_mode, 2);
+    assert(sd_bus_call_method(client, "org.maccontrol.Macfand1", "/org/maccontrol/Macfand1",
+        "org.maccontrol.Macfand1", "SetProfile", NULL, &reply, "s", "configured") >= 0);
+    sd_bus_message_unref(reply); reply = NULL;
+    for (int i = 0; i < 100 && !atomic_load(&healthy_state_signals); i++) {
+        int processed = sd_bus_process(client, NULL);
+        assert(processed >= 0);
+        if (!processed) sd_bus_wait(client, 10000);
+    }
+    assert(atomic_load(&healthy_state_signals) > 0);
+    atomic_store(&polkit_emergency_mode, 0);
     const char *named_profiles[] = {"quiet", "balanced", "performance", "maximum-cooling"};
     for (size_t i = 0; i < sizeof(named_profiles) / sizeof(named_profiles[0]); i++) {
         assert(sd_bus_call_method(client, "org.maccontrol.Macfand1", "/org/maccontrol/Macfand1",
@@ -204,6 +249,12 @@ int main(void)
         assert(sd_bus_message_read(reply, "s", &status) > 0 && strstr(status, expected_status));
         sd_bus_message_unref(reply); reply = NULL;
     }
+    for (int i = 0; i < 100 && atomic_load(&thermal_state_signals) < 4; i++) {
+        int processed = sd_bus_process(client, NULL);
+        assert(processed >= 0);
+        if (!processed) sd_bus_wait(client, 10000);
+    }
+    assert(atomic_load(&thermal_state_signals) >= 4); /* each profile change is observable */
     assert(sd_bus_call_method(client, "org.maccontrol.Macfand1", "/org/maccontrol/Macfand1",
         "org.maccontrol.Macfand1", "SetProfile", NULL, &reply, "s", "configured") >= 0);
     sd_bus_message_unref(reply); reply = NULL;
