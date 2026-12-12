@@ -35,6 +35,7 @@ struct mfdconfig read_cfg(struct mfdconfig config, char *file)
     const char *base = NULL;
     
     cf = &cfg;
+    config.valid = false;
 
 
     int intbase, boolbase;
@@ -49,7 +50,7 @@ struct mfdconfig read_cfg(struct mfdconfig config, char *file)
         );
 
         config_destroy(cf);
-        exit(-1);
+        return config;
     }
 
     if (config_lookup_string(cf, "config.modelID", &base))
@@ -163,6 +164,7 @@ struct mfdconfig read_cfg(struct mfdconfig config, char *file)
     }
 
     config_destroy(cf);
+    config.valid = true;
     return config;
 }
 

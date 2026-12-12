@@ -2,13 +2,15 @@
 
 ## Current checkpoint
 
-Branch: `dev-applesmc-hwmon-safety`; checkpoint `f8aa6d7` is pushed. Current changes accumulate short sensor reads, retry interrupted reads, and fail hot on injected sensor I/O errors. `master` is unchanged.
+Branch: `dev-applesmc-hwmon-safety`; `8487e9e` is committed locally and awaiting push after a transient GitHub DNS failure. Current changes exercise startup cleanup after malformed config, missing profile, and sensor discovery failure. `master` is unchanged.
 
 **Safety boundary:** qualification is synthetic only. `mbpfan` remains the physical fan controller. Macfand has not been started against real fan sysfs, no kernel/firmware/boot state was changed, and Radeon power was not touched.
 
 **Builds:** clean D-Bus-enabled `make` and optional `make WITH_DBUS=0` pass warning-free; GCC `-fanalyzer` reports no findings in control, D-Bus, discovery, and config sources. Profile/config, discovery-failure, hwmon, private D-Bus (including short authorization timeout), and daemon/bus restart/deadline suites pass normally. Profile/config, hwmon, D-Bus, and daemon restart/deadline tests pass ASan/UBSan (`ASAN_OPTIONS=detect_leaks=0`). LeakSanitizer is disabled because it faults in this host environment. `cppcheck`, `clang`, and `scan-build` are not installed.
 
 **Profile/config coverage:** missing, malformed, empty and unsupported profiles; path traversal; long paths/strings; oversized fan/sensor lists; invalid top-level config; MacPro5,1 profile behavior; and thermal-history retention defaults, explicit disable, bounded count and invalid-value fallback. Failure paths return errors and clean profile/discovery allocations.
+
+Top-level config parse failures now return an invalid `mfdconfig` result rather than terminating inside the parser. Foreground startup rejects it, cleans the owned PID lock, and returns failure. The synthetic daemon fixture verifies malformed config, missing profile, and no-sensor startup rejection all remove the PID file; tests run normally and under ASan/UBSan.
 
 **Hardware fixtures:** legacy `fanN_output`/`fanN_manual` and modern `fanN_target`/`pwmN_enable`; unrelated hwmon candidate; sparse sensor indices; invalid and disappearing sensors; invalid curves and limits; emergency max target; rampdown deadband/step and temperature hysteresis; target and mode attribute disappearance after discovery; injected read/write `EINTR`, short sensor read chunks and positive short target writes; injected sensor `EIO`; open/write failure (`/dev/full`); multiple-fan partial acquisition; restoration failure; already-manual discovery; external mode change; and no usable sensors. Interrupted reads/writes retry; short read chunks are accumulated; positive short writes fail safely and roll back. Sensor `EIO` invalidates the observation and forces maximum cooling. Failed target writes restore automatic mode when the fixture permits. Failed restoration is reported and ownership remains marked. Fixtures do not emulate all kernel-specific sysfs errors.
 
@@ -90,7 +92,7 @@ Preserve `macfand-git`; audit PKGBUILD backup behavior, standard `/usr` paths, s
 
 ## Next tasks
 
-1. Extend startup allocation/config failure tests and verify every acquired lock and allocation is cleaned or left in a safe firmware state.
-2. Review D-Bus health/event reporting and add bounded fault/recovery state without doing sysfs I/O in callbacks.
+1. Review D-Bus health/event reporting and add bounded fault/recovery state without doing sysfs I/O in callbacks.
+2. Audit daemonization failures and allocation-failure injection before hardware discovery.
 3. Keep the no-grace policy for missing/stale configured sensors: retaining old data would delay cooling after a sensor disappears, while the current pass immediately commands validated hardware maximum. Revisit only with concrete hardware evidence.
 4. Continue systemd/package upgrade qualification and D-Bus API event/health coverage, then advance MacControl integration contracts.

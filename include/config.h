@@ -51,6 +51,7 @@ struct mfdconfig
     int    rampdown_step;
     int    temp_hysteresis;
     int    history_samples;
+    bool   valid;
     char   blacklist[MAX_EXCLUDE][SENSKEY_MAXLEN];
     int    blacklist_cnt;
     struct fan_ctrl fanctrl[MAXFANS];

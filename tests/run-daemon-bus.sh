@@ -116,4 +116,29 @@ wait "$daemonpid"
 daemonpid=
 [ "$(cat "$hw/hwmon0/pwm1_enable")" = 2 ]
 [ ! -e "$tmp/macfand.pid" ]
+
+# Startup rejection after lock acquisition removes the owned PID file.
+printf 'not a valid config {' > "$tmp/macfand.conf"
+if DBUS_SYSTEM_BUS_ADDRESS="unix:path=$tmp/bus" "$tmp/macfand-test" -n -d >"$tmp/bad-config.log" 2>&1; then
+    echo 'malformed config unexpectedly started macfand' >&2
+    exit 1
+fi
+[ ! -e "$tmp/macfand.pid" ]
+cat > "$tmp/macfand.conf" <<EOF
+config: { modelID = "missing1,1"; profileDir = "$tmp/profiles"; polling_interval = 1; };
+EOF
+if DBUS_SYSTEM_BUS_ADDRESS="unix:path=$tmp/bus" "$tmp/macfand-test" -n -d >"$tmp/missing-profile.log" 2>&1; then
+    echo 'missing machine profile unexpectedly started macfand' >&2
+    exit 1
+fi
+[ ! -e "$tmp/macfand.pid" ]
+cat > "$tmp/macfand.conf" <<EOF
+config: { modelID = "test1,1"; profileDir = "$tmp/profiles"; polling_interval = 1; };
+EOF
+rm "$hw/hwmon0/temp1_label" "$hw/hwmon0/temp1_input"
+if DBUS_SYSTEM_BUS_ADDRESS="unix:path=$tmp/bus" "$tmp/macfand-test" -n -d >"$tmp/no-sensors.log" 2>&1; then
+    echo 'daemon without sensors unexpectedly started macfand' >&2
+    exit 1
+fi
+[ ! -e "$tmp/macfand.pid" ]
 echo 'synthetic daemon D-Bus restart test PASS'

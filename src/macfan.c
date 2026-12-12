@@ -77,6 +77,28 @@ void init()
     if (!cf.modelID || !smc) exit(EXIT_FAILURE);
 }
 
+static void cleanup_startup(void)
+{
+    if (smc) {
+        free(smc->fans);
+        free(smc->sensors);
+        free(smc);
+        smc = NULL;
+    }
+    if (cf.profile) {
+        free(cf.profile->defaultcfg);
+        free(cf.profile);
+        cf.profile = NULL;
+    }
+    free(cf.modelID);
+    cf.modelID = NULL;
+    if (lock_fd != -1) {
+        close(lock_fd);
+        lock_fd = -1;
+        unlink(PID_FILE);
+    }
+}
+
 
 void signal_handler(int sig)
 {
@@ -107,6 +129,9 @@ void daemonize()
     }
     if (ftruncate(lock_fd, 0) < 0 || dprintf(lock_fd, "%ld\n", (long)getpid()) < 0) {
         perror("macfand pid file");
+        close(lock_fd);
+        lock_fd = -1;
+        unlink(PID_FILE);
         exit(EXIT_FAILURE);
     }
 }
@@ -178,24 +203,27 @@ int main(int argc, char *argv[])
             perror("macfand pid file");
             close(lock_fd);
             lock_fd = -1;
+            unlink(PID_FILE);
             return EXIT_FAILURE;
         }
     }
 
     cf = read_cfg(cf, CFG_FILE);
+    if (!cf.valid) {
+        cleanup_startup();
+        return EXIT_FAILURE;
+    }
 
     printf("Loading profile for model: %s\n", cf.modelID);
     cf.profile = read_profile(cf, cf.modelID);
-    if (!cf.profile) return EXIT_FAILURE;
+    if (!cf.profile) {
+        cleanup_startup();
+        return EXIT_FAILURE;
+    }
     smc->defaults = cf.profile->defaultcfg;
 
     if (find_applesmc(smc) < 0 || scan_sensors(smc, cf) < 0) {
-        free(smc->fans);
-        free(smc->sensors);
-        if (cf.profile) {
-            free(cf.profile->defaultcfg);
-            free(cf.profile);
-        }
+        cleanup_startup();
         return EXIT_FAILURE;
     }
 

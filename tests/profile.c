@@ -24,6 +24,7 @@ int main(int argc, char **argv)
     }
     if (!strcmp(argv[2], "config")) {
         struct mfdconfig parsed = read_cfg(cfg, argv[1]);
+        assert(parsed.valid);
         assert(parsed.pollingInterval == 5);
         assert(parsed.rampdown_deadband == 100);
         assert(parsed.rampdown_step == 250);
@@ -34,11 +35,14 @@ int main(int argc, char **argv)
         free(cfg.modelID); return 0;
     }
     if (!strcmp(argv[2], "configbad")) {
-        (void)read_cfg(cfg, argv[1]);
+        struct mfdconfig parsed = read_cfg(cfg, argv[1]);
+        assert(!parsed.valid);
+        free(cfg.modelID);
         return 0;
     }
     if (!strcmp(argv[2], "confighyst")) {
         struct mfdconfig parsed = read_cfg(cfg, argv[1]);
+        assert(parsed.valid);
         assert(parsed.temp_hysteresis == 0);
         assert(parsed.history_samples == MAX_HISTORY_SAMPLES);
         free(cfg.modelID);
@@ -46,12 +50,14 @@ int main(int argc, char **argv)
     }
     if (!strcmp(argv[2], "historybad")) {
         struct mfdconfig parsed = read_cfg(cfg, argv[1]);
+        assert(parsed.valid);
         assert(parsed.history_samples == MAX_HISTORY_SAMPLES);
         free(cfg.modelID);
         return 0;
     }
     if (!strcmp(argv[2], "historyzero")) {
         struct mfdconfig parsed = read_cfg(cfg, argv[1]);
+        assert(parsed.valid);
         assert(parsed.history_samples == 0);
         free(cfg.modelID);
         return 0;
