@@ -33,6 +33,16 @@ make WITH_DBUS=0
 
 When built with D-Bus, read-only status remains available without Polkit. Profile changes require the installed Polkit action and an authorized request. macfand continues cooling if the system bus, Polkit, or a client is unavailable.
 
+## Regression tests
+
+Run the complete synthetic suite with:
+
+```sh
+sh tests/run-all.sh
+```
+
+Sanitizer builds can be requested by passing `CFLAGS` and `LDFLAGS`, for example `ASAN_OPTIONS=detect_leaks=0 CFLAGS='-g -O1 -fsanitize=address,undefined -fno-omit-frame-pointer' LDFLAGS='-fsanitize=address,undefined' sh tests/run-all.sh`. These tests use synthetic hwmon fixtures and isolated D-Bus sessions; they do not activate physical fan control.
+
 ### Debian / Ubuntu / Mint / Elementary OS / MX / Pop!_OS / Zorin
 
     sudo apt-get install libconfig-dev

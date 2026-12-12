@@ -2,7 +2,7 @@
 
 ## Current checkpoint
 
-Branch: `dev-applesmc-hwmon-safety`; checkpoint `9befdd6` is pushed. Current working changes verify D-Bus reports unavailable DMI model data as JSON `null` while preserving the configured profile ID. `master` is unchanged.
+Branch: `dev-applesmc-hwmon-safety`; checkpoint `6cec668` is pushed. Current working changes add a unified regression runner and document its use. `master` is unchanged.
 
 **Safety boundary:** qualification is synthetic only. `mbpfan` remains the physical fan controller. Macfand has not been started against real fan sysfs, no kernel/firmware/boot state was changed, and Radeon power was not touched.
 
@@ -35,6 +35,8 @@ The private daemon fixture also sends SIGHUP during active control, confirms D-B
 `GetHistory` reads an in-memory ring with a hard 60-sample maximum; config controls retention (0 disables it). Samples are added once per control calculation and returned oldest first. Synthetic tests verify valid/invalid values, emergency state, ring wraparound, configured retention and invalid retention fallback. History is volatile.
 
 **Packaging:** PKGBUILD syntax, policy XML parsing, default/no-D-Bus staged `/usr` installs and uninstall are checked under temporary DESTDIR by `tests/run-install.sh`. It verifies the executable, `/etc/macfand.conf`, systemd unit type, ExecStart, HUP reload, restart behavior, machine profiles, and Polkit action; uninstall removes package-owned executable/unit/policy while preserving config and profiles. No host package files were installed or systemd units activated. Profile path is `/usr/share/macfand/machines`; AUR backup behavior is preserved. The Makefile source-install default is now `/usr` rather than `/usr/local`.
+
+`sh tests/run-all.sh` now runs the profile/config, synthetic DMI, legacy/modern hwmon, discovery/allocation-failure, private D-Bus, daemon/bus restart and deadline, and staged installation suites. Full unified run passed on 2026-12-12, including ASan/UBSan variants with `ASAN_OPTIONS=detect_leaks=0`, and ended with `all macfand regression tests PASS`. This is synthetic qualification; it neither accessed nor modified physical fan controls. README documents the runner and sanitizer invocation.
 
 **Remaining qualification limits:** physical fan bounds/thermal response, actual Polkit desktop authorization, authorization timeout and eight-request saturation, precise control-loop jitter across repeated periods, complete sysfs permission/error emulation, and SIGKILL/power-loss restoration cannot be qualified by current fixtures. [The physical qualification procedure](docs/physical-qualification.md) is prepared; actual activation still needs separate approval.
 
@@ -100,6 +102,6 @@ Preserve `macfand-git`; audit PKGBUILD backup behavior, standard `/usr` paths, s
 
 ## Next tasks
 
-1. Continue D-Bus authorization/input-boundary work; profile IDs are bounded and concurrent PolicyKit requests are capped, while per-client mutation throttling remains open.
+1. Continue D-Bus authorization/input-boundary work; profile IDs are bounded and concurrent PolicyKit requests are capped, while per-client mutation throttling remains open. Add bounded per-sender mutation rate limiting and test burst, denial, disconnect, and recovery behavior.
 2. Keep the no-grace policy for missing/stale configured sensors: retaining old data would delay cooling after a sensor disappears, while the current pass immediately commands validated hardware maximum. Revisit only with concrete hardware evidence.
 3. Advance the MacControl integration contracts and Linux CrackBook signed-package repository plan while preserving the separate kernel project.
