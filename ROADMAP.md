@@ -78,10 +78,9 @@ Preserve `macfand-git`; audit PKGBUILD backup behavior, standard `/usr` paths, s
 
 ## Next tasks
 
-1. Make build flags warning-clean and fix Makefile packaging/path defects without changing runtime behavior.
-2. Expand fixture coverage and test discovery/error paths.
-3. Audit config/profile parsing and repair concrete memory safety defects.
-4. Expand hwmon failure injection and address partial writes/disappearance.
-5. Add D-Bus restart/reconnect, concurrent client, malformed call and bounded-deadline tests.
-6. Design authorization before any mutating D-Bus method; current API remains read-only.
-7. Complete integration/bootstrap plans while progressing executable macfand work.
+1. Exercise system-bus owner loss/restart through the daemon reconnect path and measure thermal deadline behavior under bus load.
+2. Expand hardware discovery fixtures for multiple hwmon candidates, missing/read-only attributes, sparse fan numbering and contradictory bounds.
+3. Add sensor freshness thresholds and validate stale/missing-sensor response against configured fan groups.
+4. Implement D-Bus authorization and profile selection only after asynchronous/bounded Polkit integration and synthetic mutation tests exist.
+5. Implement capability-aware named thermal policies, hysteresis and rate-limited rampdown while preserving immediate emergency override.
+6. Prepare separate bootstrap/integration contracts for maccontrold, macctl, mac-applet and mac-overview.

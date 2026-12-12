@@ -23,7 +23,15 @@ The JSON shape is preliminary and not yet declared stable. Clients should tolera
 
 ## Not implemented yet
 
-Health and fault events, sensor freshness timestamps, profile listing/selection, configuration reload, automatic-control requests, Polkit authorization, rate limiting, and further compatibility tests are still pending. No client mutation method exists, and clients must not write sysfs directly. D-Bus is an optional integration path: losing the bus does not stop the daemon's cooling loop.
+Health and fault events, profile listing/selection, configuration reload, automatic-control requests, Polkit authorization, rate limiting, and further compatibility tests are still pending. No client mutation method exists, and clients must not write sysfs directly. D-Bus is an optional integration path: losing the bus does not stop the daemon's cooling loop.
+
+## Mutation authorization contract (design, not yet exposed)
+
+Future mutating methods use one Polkit action, `org.maccontrol.macfand.manage`, checked against the caller's D-Bus unique name and Unix process credentials. The authorization check must be asynchronous or otherwise bounded so a policy agent cannot stall thermal polling. The method remains pending until authorization completes; cooling continues independently. A disconnected caller cancels the pending reply without changing state.
+
+The daemon revalidates every requested value after authorization. No arbitrary RPM, sensor key, sysfs path, or SMC key is accepted. Profile selection is by a bounded identifier from a daemon-provided available-profile list. Profile data must pass local range, sensor availability, and hardware-bound validation. Automatic-control handoff is a separate explicit method. Successful changes emit a bounded, rate-limited state-change signal; failures use stable names under `org.maccontrol.Macfand1.Error.*`.
+
+Proposed stable failures: `NotAuthorized`, `InvalidArgument`, `Unsupported`, `HardwareUnavailable`, `ConfigurationInvalid`, and `Busy`. Do not install a permissive Polkit default. A policy file and methods are deferred until mutation behavior has synthetic backend tests and does not block the safety loop.
 
 ## Runtime behavior
 
