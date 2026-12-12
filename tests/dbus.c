@@ -118,9 +118,10 @@ int main(void)
 {
     struct fan fans[2] = {{.id=1,.speed=2100,.actual_rpm=2000,.min_rpm=1000,.max_rpm=6000,.actual_valid=true,.manual_owned=false},
                           {.id=2,.speed=3200,.actual_rpm=-1,.min_rpm=1500,.max_rpm=6500,.actual_valid=false}};
-    struct sensor sensors[2] = {{.id=1,.valid=true,.value=61.5f,.last_valid_usec=1}, {.id=3,.valid=false,.value=NAN}};
+    struct sensor sensors[3] = {{.id=1,.valid=true,.value=61.5f,.last_valid_usec=1},
+        {.id=3,.valid=false,.value=NAN,.last_valid_usec=1}, {.id=4,.valid=false,.value=NAN}};
     strcpy(sensors[0].key, "TCXC"); strcpy(sensors[1].key, "TG0D");
-    struct applesmc smc = { .fan_cnt=2, .sensor_cnt=2, .active_sensors=1, .temp_max=61.5f,
+    struct applesmc smc = { .fan_cnt=2, .sensor_cnt=3, .active_sensors=1, .temp_max=61.5f,
                             .fans=fans, .sensors=sensors };
     sd_bus *service = NULL, *duplicate = NULL, *client = NULL;
     assert(macfand_bus_open(&service, &smc) >= 0);
@@ -304,7 +305,11 @@ int main(void)
     assert(sd_bus_message_exit_container(reply) > 0);
     assert(sd_bus_message_enter_container(reply, 'r', "isdbt") > 0);
     assert(sd_bus_message_read(reply, "isdbt", &sensor_id, &sensor_key, &temperature, &valid, &age) > 0);
-    assert(sensor_id == 3 && !valid && age == UINT64_MAX);
+    assert(sensor_id == 3 && !valid && age > 0 && age < UINT64_MAX); /* stale last-good sample stays aged */
+    assert(sd_bus_message_exit_container(reply) > 0);
+    assert(sd_bus_message_enter_container(reply, 'r', "isdbt") > 0);
+    assert(sd_bus_message_read(reply, "isdbt", &sensor_id, &sensor_key, &temperature, &valid, &age) > 0);
+    assert(sensor_id == 4 && !valid && age == UINT64_MAX); /* never had a valid sample */
     sd_bus_message_unref(reply); reply = NULL;
     assert(sd_bus_call_method(client, "org.maccontrol.Macfand1", "/org/maccontrol/Macfand1",
         "org.maccontrol.Macfand1", "NoSuchMethod", NULL, &reply, "") < 0);

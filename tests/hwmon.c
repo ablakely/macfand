@@ -70,6 +70,11 @@ int main(int argc, char **argv)
     assert(smc.sensor_cnt == 3); /* includes a sparse sensor index */
     read_sensors(&smc, cfg);
     assert(smc.active_sensors == 2); /* ignore invalid negative sentinel */
+    struct sensor *gpu_sensor = NULL;
+    for (int i = 0; i < smc.sensor_cnt; i++)
+        if (!strcmp(smc.sensors[i].key, "TG0D")) gpu_sensor = &smc.sensors[i];
+    assert(gpu_sensor && gpu_sensor->valid && gpu_sensor->last_valid_usec > 0);
+    uint64_t last_good_gpu_sample = gpu_sensor->last_valid_usec;
     assert(fabsf(smc.fans[0].sensor_avg - 65) < .01);
     calc_fan(&smc, cfg);
     assert(smc.fans[0].speed == 4000);
@@ -121,8 +126,10 @@ int main(int argc, char **argv)
         assert(smc.emergency); /* critical cooling overrides every named profile */
     }
     smc.profile = MACFAND_PROFILE_CONFIGURED;
+    last_good_gpu_sample = gpu_sensor->last_valid_usec;
     put(argv[1], "temp3_input", "-127000\n");
     read_sensors(&smc, cfg);
+    assert(!gpu_sensor->valid && gpu_sensor->last_valid_usec == last_good_gpu_sample);
     calc_fan(&smc, cfg);
     assert(smc.fans[0].speed == 6000); /* missing required GPU sensor */
     assert(smc.emergency);
