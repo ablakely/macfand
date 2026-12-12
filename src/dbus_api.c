@@ -119,11 +119,14 @@ int macfand_bus_open(sd_bus **bus, struct applesmc *smc)
 int macfand_bus_process(sd_bus *bus, uint64_t timeout_usec)
 {
     int r;
+    unsigned int dispatched;
     /* Bound callback work so a busy client cannot starve thermal polling. */
-    for (unsigned int dispatched = 0; dispatched < 32; dispatched++) {
+    for (dispatched = 0; dispatched < 32; dispatched++) {
         r = sd_bus_process(bus, NULL);
         if (r < 0) return r;
         if (r == 0) break;
     }
+    /* Yield briefly when continuously busy; the monotonic control deadline is independent. */
+    if (dispatched == 32 && timeout_usec > 1000) timeout_usec = 1000;
     return sd_bus_wait(bus, timeout_usec);
 }

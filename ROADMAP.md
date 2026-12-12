@@ -18,6 +18,8 @@ Read-only API expanded with typed `GetCapabilities`, `GetFans` and `GetSensors` 
 
 Sensor reads now retain a monotonic timestamp for the last valid sample. `GetSensors` reports that sample age in microseconds, with `UINT64_MAX` plus `valid=false` before any valid observation. Private-bus tests check both valid age and unavailable sentinel. Timestamp-based stale-policy thresholds still need configuration and safety review.
 
+GCC `-fanalyzer` clean-build completed without findings. Profile model IDs now reject path separators and unexpected characters before path construction; traversal regression coverage passes. D-Bus processing yields for up to 1 ms after exhausting a 32-message batch to prevent a busy client from causing a tight dispatch loop; thermal deadline remains independently checked by the main loop.
+
 ## Issue review
 
 - [#19](https://github.com/ablakely/macfand/issues/19): verified against the upstream applesmc hwmon conversion patch: temperature inputs/labels remain standard, fan output becomes `fanN_target`, manual control becomes `pwmN_enable`, and `fanN_safe` remains a nonstandard extra attribute. Applesmc automatic/manual values are 2/1, matching this candidate. Fixture gaps remain for disappearing attributes, permissions and multiple hwmon devices.

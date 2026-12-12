@@ -164,7 +164,12 @@ struct modelProfile *read_profile(struct mfdconfig inscfg, char *modelID)
     int count, n = 0, n2, x;
 
     char profilepath[PATH_MAX];
-    if (!modelID || !*modelID ||
+    int valid_model = modelID && *modelID;
+    for (const unsigned char *p = (const unsigned char *)modelID; valid_model && *p; p++)
+        if (!((*p >= 'a' && *p <= 'z') || (*p >= 'A' && *p <= 'Z') ||
+              (*p >= '0' && *p <= '9') || *p == ',' || *p == '.' ||
+              *p == '_' || *p == '-')) valid_model = 0;
+    if (!valid_model ||
         snprintf(profilepath, sizeof(profilepath), "%s/%s.conf", inscfg.profileDir, modelID) >= (int)sizeof(profilepath)) {
         free(tmpprofile->defaultcfg); free(tmpprofile); return NULL;
     }

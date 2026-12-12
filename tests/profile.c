@@ -18,6 +18,10 @@ int main(int argc, char **argv)
         assert(!read_profile(cfg, name));
         free(name); free(cfg.modelID); return 0;
     }
+    if (!strcmp(argv[2], "traversal")) {
+        assert(!read_profile(cfg, "../macfand"));
+        free(cfg.modelID); return 0;
+    }
     if (!strcmp(argv[2], "config")) {
         struct mfdconfig parsed = read_cfg(cfg, argv[1]);
         assert(parsed.pollingInterval == 5);

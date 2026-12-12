@@ -22,7 +22,7 @@ with open(p,'w') as f:
     f.write('); };')
 PY
 cc -std=gnu99 -Wall -Wextra -Iinclude ${CFLAGS:-} tests/profile.c src/config.c src/util.c -lconfig -lm ${LDFLAGS:-} -o "$tmp/profile-test"
-for model in missing malformed empty unsupported; do "$tmp/profile-test" "$tmp/profiles" "$model"; done
+for model in missing malformed empty unsupported traversal; do "$tmp/profile-test" "$tmp/profiles" "$model"; done
 "$tmp/profile-test" "$tmp/profiles" pathlong
 "$tmp/profile-test" "$tmp/profiles/macfand.conf" config
 "$tmp/profile-test" "$tmp/profiles" limits
