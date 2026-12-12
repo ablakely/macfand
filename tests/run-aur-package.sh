@@ -24,4 +24,6 @@ diff -qr machines "$pkgdir/usr/share/macfand/machines"
 cmp macfand.conf "$pkgdir/etc/macfand.conf"
 makepkg --printsrcinfo > "$tmp/.SRCINFO"
 grep -q '^\s*backup = etc/macfand.conf$' "$tmp/.SRCINFO"
+grep -q '^\s*depends = libsystemd$' "$tmp/.SRCINFO"
+grep -q '^\s*optdepends = polkit: authorize thermal profile changes over D-Bus$' "$tmp/.SRCINFO"
 echo 'AUR package staging tests PASS'

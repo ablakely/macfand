@@ -3,7 +3,7 @@
 # Maintainer: Aaron Blakely <aaron@ephasic.org>
 pkgname=macfand-git
 _pkgname=macfand
-pkgver=1.1.r84.efb60be
+pkgver=1.1.r171.9f593d3
 pkgrel=1
 pkgdesc="Mac fan control daemon"
 arch=(x86_64 i686)
