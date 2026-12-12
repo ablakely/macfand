@@ -7,6 +7,7 @@ mkdir -p "$tmp/profiles"
 cp machines/macpro5,1.conf "$tmp/profiles/"
 printf 'not a valid config {' > "$tmp/profiles/malformed.conf"
 : > "$tmp/profiles/empty.conf"
+printf 'not a valid config {' > "$tmp/profiles/macfand-bad.conf"
 cat > "$tmp/profiles/macfand.conf" <<'EOF'
 config: { polling_interval = 0; fan_ctrl = ({ fan_sensors = (
 "ABCDEFGHIJKLMNOPQRSTUVWX", "A", "B", "C", "D", "E", "F", "G", "H", "I", "J", "K"); }); };
@@ -25,6 +26,10 @@ cc -std=gnu99 -Wall -Wextra -Iinclude ${CFLAGS:-} tests/profile.c src/config.c s
 for model in missing malformed empty unsupported traversal; do "$tmp/profile-test" "$tmp/profiles" "$model"; done
 "$tmp/profile-test" "$tmp/profiles" pathlong
 "$tmp/profile-test" "$tmp/profiles/macfand.conf" config
+if "$tmp/profile-test" "$tmp/profiles/macfand-bad.conf" configbad; then
+    echo 'malformed top-level config unexpectedly accepted' >&2
+    exit 1
+fi
 "$tmp/profile-test" "$tmp/profiles" limits
 "$tmp/profile-test" "$tmp/profiles" macpro5,1
 echo 'profile tests PASS'

@@ -29,6 +29,10 @@ int main(int argc, char **argv)
         assert(parsed.fanctrl[0].sensors[0][SENSKEY_MAXLEN-1] == 0);
         free(cfg.modelID); return 0;
     }
+    if (!strcmp(argv[2], "configbad")) {
+        (void)read_cfg(cfg, argv[1]);
+        return 0;
+    }
     struct modelProfile *p = read_profile(cfg, argv[2]);
     if (!strcmp(argv[2], "limits")) {
         assert(p && p->defaultcfg);
