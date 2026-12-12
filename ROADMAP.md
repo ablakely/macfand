@@ -63,6 +63,8 @@ Implement a stable versioned system-bus API for read-only capabilities/status/ev
 
 ## Phase 4: MacControl integration
 
+Detailed component contracts and bootstrap plans are in [maccontrol-integration.md](maccontrol-integration.md).
+
 Keep components modular:
 
 - `macfand`: standalone thermal daemon.
