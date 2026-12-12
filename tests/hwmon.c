@@ -197,6 +197,16 @@ int main(int argc, char **argv)
     read_sensors(&smc, cfg);
     assert(smc.fans[0].sensor_key_count == 2);
 
+    /* Bound interpolation even when a synthetic driver reports INT_MAX. */
+    int original_max_rpm = smc.fans[0].max_rpm;
+    int original_profile_max = profile.fanctrl[0].max_speed;
+    smc.fans[0].max_rpm = INT_MAX;
+    profile.fanctrl[0].max_speed = 0;
+    calc_fan(&smc, cfg);
+    assert(smc.fans[0].speed > 1000000000 && smc.fans[0].speed <= INT_MAX);
+    smc.fans[0].max_rpm = original_max_rpm;
+    profile.fanctrl[0].max_speed = original_profile_max;
+
     inject_eintr_read = 1;
     read_sensors(&smc, cfg);
     assert(!inject_eintr_read && smc.active_sensors == 2); /* EINTR retries the sample read */

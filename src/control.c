@@ -126,7 +126,12 @@ void calc_fan(struct applesmc *smc, struct mfdconfig cfg)
         float t = (temp - floor) / (ceil - floor);
         if (t < 0) t = 0;
         if (t > 1) t = 1;
-        int target = (int)lroundf(lo + t * (hi - lo));
+        /* Preserve hardware-reported integer bounds in double precision. A
+         * float conversion of INT_MAX rounds upward and can overflow when
+         * converted back to int on an extreme but syntactically valid ABI. */
+        double interpolated = (double)lo + (double)t * ((double)hi - (double)lo);
+        int target = interpolated <= lo ? lo :
+                     interpolated >= hi ? hi : (int)(interpolated + 0.5);
         if (smc->profile == MACFAND_PROFILE_QUIET)
             target = lo + (int)lroundf((target - lo) * 0.75f);
         else if (smc->profile == MACFAND_PROFILE_PERFORMANCE)
