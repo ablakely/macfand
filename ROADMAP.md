@@ -2,7 +2,7 @@
 
 ## Current checkpoint
 
-Branch: `dev-applesmc-hwmon-safety`; checkpoint `2f44ec1` is pushed. The current change rejects config and machine-profile arrays beyond their fixed capacities instead of silently truncating them: more than 18 fan controls/descriptors or more than 100 profile sensor descriptors invalidates the candidate. Exact-capacity machine profiles remain valid. Regression fixtures cover 19 configured fans, 19 profile fans, 101 sensors, and the 18-fan boundary; normal and ASan/UBSan profile suites, full `sh tests/run-all.sh`, and GCC `-fanalyzer` pass. `master` is unchanged.
+Branch: `dev-applesmc-hwmon-safety`; checkpoint `f0b27ad` is pushed. The current change rejects scalar sequence elements in top-level fan control arrays and machine-profile sensor/fan descriptor and control arrays. Tests cover scalar top-level fan entries and scalar profile fan, sensor, and fan descriptor entries. Normal and ASan/UBSan profile tests, complete `sh tests/run-all.sh`, and GCC `-fanalyzer` pass. The published checkpoint also rejects arrays beyond their fixed capacities while accepting exact-capacity profiles. `master` is unchanged.
 
 **Safety boundary:** qualification is synthetic only. `mbpfan` remains the physical fan controller. Macfand has not been started against real fan sysfs, no kernel/firmware/boot state was changed, and Radeon power was not touched.
 
@@ -13,6 +13,8 @@ Startup now scans `/proc/*/comm` for `mbpfan`, `macfanctld`, `macfan`, `fancontr
 **Profile/config coverage:** missing, malformed, empty and unsupported profiles; path traversal; long paths/strings; invalid top-level config; MacPro5,1 profile behavior; and thermal-history retention defaults, explicit disable, bounded count and invalid-value fallback. Fan sensor groups reject duplicate IDs, overlong keys, scalar groups, non-string elements, missing/empty groups without average mode, and lists beyond `MAX_TARGETS`; empty groups remain valid with all-sensor averaging. Strict bounded key copying prevents silent identity truncation. Tests cover config and profile parser behavior; every shipped machine profile parses. Normal and ASan/UBSan profile suites pass. Failure paths return errors and clean profile/discovery allocations.
 
 Top-level fan-control arrays, machine-profile fan descriptors and sensor descriptors, and preset fan-control arrays now reject incorrect outer setting types and counts above allocated capacities instead of silently truncating. Synthetic cases reject 19 fans and 101 sensors while a profile at exactly `MAXFANS` is accepted. Normal and ASan/UBSan profile runs, full `sh tests/run-all.sh`, and GCC `-fanalyzer` pass on 2026-12-12.
+
+Every element in those sequences is now required to be a libconfig group before member lookup. Scalar fan-control entries and scalar profile sensor/fan descriptor entries are rejected by parser tests. Normal and ASan/UBSan profile tests, the full suite, and `-fanalyzer` pass on 2026-12-12.
 
 Top-level config rejects an explicitly empty profile directory and paths at or beyond `PATH_MAX`; it no longer reads `/model.conf` for an empty directory or silently selects through a truncated path. Both malformed cases are covered. Normal and ASan/UBSan profile tests and the full suite pass on 2026-12-12.
 

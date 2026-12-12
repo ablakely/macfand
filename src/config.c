@@ -173,8 +173,12 @@ struct mfdconfig read_cfg(struct mfdconfig config, char *file)
 
         for (n = 0; n < count; n++)
         {
-            config.fanctrl[n].active = 1;
             config_setting_t *fanc = config_setting_get_elem(fan_ctrl, n);
+            if (!fanc || config_setting_type(fanc) != CONFIG_TYPE_GROUP) {
+                valid = 0;
+                continue;
+            }
+            config.fanctrl[n].active = 1;
 
             if (config_setting_lookup_int(fanc, "floor", &intbase))
                 config.fanctrl[n].floor = intbase;
@@ -281,6 +285,10 @@ struct modelProfile *read_profile(struct mfdconfig inscfg, char *modelID)
         for (i = 0; i < count; i++)
         {
             config_setting_t *sensor_desc = config_setting_get_elem(setting, i);
+            if (!sensor_desc || config_setting_type(sensor_desc) != CONFIG_TYPE_GROUP) {
+                valid = 0;
+                continue;
+            }
 
             if (config_setting_lookup_string(sensor_desc, "sensor", &key))
             {
@@ -318,6 +326,10 @@ struct modelProfile *read_profile(struct mfdconfig inscfg, char *modelID)
         for (i = 0; i < count; i++)
         {
             config_setting_t *fan_desc = config_setting_get_elem(setting, i);
+            if (!fan_desc || config_setting_type(fan_desc) != CONFIG_TYPE_GROUP) {
+                valid = 0;
+                continue;
+            }
 
             if (config_setting_lookup_int(fan_desc, "num", &intbase))
             {
@@ -380,6 +392,10 @@ struct modelProfile *read_profile(struct mfdconfig inscfg, char *modelID)
         for (n = 0; n < count; n++)
         {
             config_setting_t *fanc = config_setting_get_elem(fan_ctrl, n);
+            if (!fanc || config_setting_type(fanc) != CONFIG_TYPE_GROUP) {
+                valid = 0;
+                continue;
+            }
             fcp[n].active = 1;
 
             if (config_setting_lookup_int(fanc, "floor", &intbase))

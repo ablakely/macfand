@@ -35,6 +35,7 @@ cat > "$tmp/profiles/macfand.conf" <<'EOF'
     config: { polling_interval = 0; rampdown_deadband = 100; rampdown_step = 250; rampup_step = 100; temp_hysteresis = 1; history_samples = 12; log_level = 2; fan_ctrl = ({ fan_sensors = ("TCXC", "TG0D"); }); };
 EOF
 printf 'config: { fan_ctrl = ({ fan_sensors = ("TCXC", "TCXC"); }); };\n' > "$tmp/profiles/macfand-duplicate.conf"
+printf 'config: { fan_ctrl = (7); };\n' > "$tmp/profiles/macfand-fanscalarelem.conf"
 printf 'config: { fan_ctrl = ({ fan_sensors = ("ABCDEFGHIJKLMNOPQ"); }); };\n' > "$tmp/profiles/macfand-longkey.conf"
 printf 'config: { fan_ctrl = ({ fan_sensors = ("TCXC", "TG0D", "TC0P", "TM0P", "TM8P", "TM8S", "TC0C", "TS0C", "TH0P", "TH1P", "TH2P"); }); };\n' > "$tmp/profiles/macfand-manykeys.conf"
 printf 'config: { fan_ctrl = ({ fan_sensors = (); }); };\n' > "$tmp/profiles/macfand-emptygroup.conf"
@@ -84,6 +85,12 @@ for name, sensor_count, fan_count in [('toomanyfans', 1, 19), ('toomanysensors',
         controls = ','.join('{ use_avg = true; }' for _ in range(min(fan_count, 18)))
         f.write('profile = { sensor_desc = (' + sensors + '); fan_desc = (' + fans + '); };\n')
         f.write('presets = { fan_ctrl = (' + controls + '); };\n')
+(root / 'scalarfancontrol.conf').write_text('''profile = { sensor_desc = ({ sensor = "TCXC"; value = "CPU"; });
+fan_desc = ({ num = 1; value = "Fan"; }); }; presets = { fan_ctrl = (7); };\n''')
+(root / 'scalarsensordesc.conf').write_text('''profile = { sensor_desc = (7);
+fan_desc = ({ num = 1; value = "Fan"; }); }; presets = { fan_ctrl = ({ use_avg = true; }); };\n''')
+(root / 'scalarfandesc.conf').write_text('''profile = { sensor_desc = ({ sensor = "TCXC"; value = "CPU"; });
+fan_desc = (7); }; presets = { fan_ctrl = ({ use_avg = true; }); };\n''')
 PY
 cat > "$tmp/profiles/emergencyprofile.conf" <<'EOF'
 profile = { sensor_desc = ({ sensor = "TCXC"; value = "CPU"; }); fan_desc = ({ num = 1; value = "Fan"; }); };
@@ -98,6 +105,7 @@ for model in missing malformed empty unsupported traversal; do "$tmp/profile-tes
 "$tmp/profile-test" "$tmp/profiles" pathlong
 "$tmp/profile-test" "$tmp/profiles/macfand.conf" config
 "$tmp/profile-test" "$tmp/profiles/macfand-bad.conf" configbad
+"$tmp/profile-test" "$tmp/profiles/macfand-fanscalarelem.conf" configbad
 "$tmp/profile-test" "$tmp/profiles/macfand-modeltoolong.conf" configmodelbad
 "$tmp/profile-test" "$tmp/profiles/macfand-profileempty.conf" configpathbad
 "$tmp/profile-test" "$tmp/profiles/macfand-pathtoolong.conf" configpathbad
@@ -111,7 +119,7 @@ done
 for bad in duplicategroup longgroupkey manygroupkeys emptygroup missinggroup; do
     "$tmp/profile-test" "$tmp/profiles" "badgroup-$bad"
 done
-for bad in toomanyfans toomanysensors; do
+for bad in toomanyfans toomanysensors scalarfancontrol scalarsensordesc scalarfandesc; do
     "$tmp/profile-test" "$tmp/profiles" "profilebad-$bad"
 done
 "$tmp/profile-test" "$tmp/profiles" badgroup-nonstringgroup
