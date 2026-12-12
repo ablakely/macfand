@@ -42,6 +42,13 @@ printf 'config: { fan_ctrl = ({ fan_sensors = (); }); };\n' > "$tmp/profiles/mac
 printf 'config: { fan_ctrl = ({ use_avg = true; fan_sensors = (); }); };\n' > "$tmp/profiles/macfand-empty-average.conf"
 printf 'config: { fan_ctrl = ({ fan_sensors = ("TCXC", 7); }); };\n' > "$tmp/profiles/macfand-nonstring.conf"
 printf 'config: { fan_ctrl = ({ use_avg = true; fan_sensors = 3; }); };\n' > "$tmp/profiles/macfand-scalar.conf"
+printf 'config: { blacklist = ("ABCDEFGHIJKLMNOPQ"); };\n' > "$tmp/profiles/macfand-longblacklistkey.conf"
+printf 'config: { blacklist = (7); };\n' > "$tmp/profiles/macfand-nonstringblacklist.conf"
+python3 - "$tmp/profiles/macfand-blacklistcount.conf" <<'PY'
+import sys
+with open(sys.argv[1], 'w') as f:
+    f.write('config: { blacklist = (' + ','.join('"T%03d"' % n for n in range(21)) + '); };\n')
+PY
 python3 - "$tmp/profiles" <<'PY'
 import pathlib, sys
 root = pathlib.Path(sys.argv[1])
@@ -66,13 +73,23 @@ presets = { fan_ctrl = ({ use_avg = false; }); };
 fan_desc = ({ num = 1; value = "Fan"; }); };
 presets = { fan_ctrl = ({ use_avg = true; fan_sensors = 3; }); };
 ''')
+(root / "longsensordesc.conf").write_text('''profile = { sensor_desc = ({ sensor = "ABCDEFGHIJKLMNOPQ"; value = "CPU"; });
+fan_desc = ({ num = 1; value = "Fan"; }); }; presets = { fan_ctrl = ({ use_avg = true; }); };
+''')
+blacklist = ','.join('"T%03d"' % n for n in range(21))
+(root / "blacklistcount.conf").write_text('''profile = { sensor_desc = ({ sensor = "TCXC"; value = "CPU"; });
+fan_desc = ({ num = 1; value = "Fan"; }); }; presets = { blacklist = (%s); fan_ctrl = ({ use_avg = true; }); };
+''' % blacklist)
+(root / "blacklistbad.conf").write_text('''profile = { sensor_desc = ({ sensor = "TCXC"; value = "CPU"; });
+fan_desc = ({ num = 1; value = "Fan"; }); }; presets = { blacklist = (7); fan_ctrl = ({ use_avg = true; }); };
+''')
 PY
 python3 - "$tmp/profiles/limits.conf" <<'PY'
 import pathlib, sys
 p=sys.argv[1]
 root=pathlib.Path(p).parent
 with open(p,'w') as f:
-    f.write('profile = { sensor_desc = ( { sensor = "' + 'S'*40 + '"; value = "' + 'D'*700 + '"; } ); fan_desc = (')
+    f.write('profile = { sensor_desc = ( { sensor = "' + 'S'*15 + '"; value = "' + 'D'*700 + '"; } ); fan_desc = (')
     f.write(','.join('{ num = %d; value = "Fan %d"; }'%(i+1,i+1) for i in range(18)))
     f.write('); }; presets = { fan_ctrl = (')
     f.write(','.join('{ use_avg = true; floor = 40; ceiling = 80; min_speed = 500; max_speed = 5000; }' for _ in range(18)))
@@ -110,13 +127,14 @@ for model in missing malformed empty unsupported traversal; do "$tmp/profile-tes
 "$tmp/profile-test" "$tmp/profiles/macfand-profileempty.conf" configpathbad
 "$tmp/profile-test" "$tmp/profiles/macfand-pathtoolong.conf" configpathbad
 "$tmp/profile-test" "$tmp/profiles/macfand-fancount.conf" configcountbad
-for bad in duplicate longkey manykeys emptygroup; do
+for bad in duplicate longkey manykeys emptygroup longblacklistkey nonstringblacklist; do
     "$tmp/profile-test" "$tmp/profiles/macfand-$bad.conf" configbadgroup
 done
+"$tmp/profile-test" "$tmp/profiles/macfand-blacklistcount.conf" configbad
 "$tmp/profile-test" "$tmp/profiles/macfand-empty-average.conf" configemptyavg
 "$tmp/profile-test" "$tmp/profiles/macfand-nonstring.conf" configbadgroup
 "$tmp/profile-test" "$tmp/profiles/macfand-scalar.conf" configbadgroup
-for bad in duplicategroup longgroupkey manygroupkeys emptygroup missinggroup; do
+for bad in duplicategroup longgroupkey manygroupkeys emptygroup missinggroup longsensordesc blacklistcount blacklistbad; do
     "$tmp/profile-test" "$tmp/profiles" "badgroup-$bad"
 done
 for bad in toomanyfans toomanysensors scalarfancontrol scalarsensordesc scalarfandesc; do

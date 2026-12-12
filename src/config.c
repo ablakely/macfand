@@ -151,12 +151,21 @@ struct mfdconfig read_cfg(struct mfdconfig config, char *file)
     blacklist = config_lookup(cf, "config.blacklist");
     if (blacklist != NULL)
     {
-        config.blacklist_cnt = min(config_setting_length(blacklist), MAX_EXCLUDE);
+        if (!setting_is_sequence(blacklist)) {
+            valid = 0;
+            config.blacklist_cnt = 0;
+        } else {
+            config.blacklist_cnt = config_setting_length(blacklist);
+            if (config.blacklist_cnt > MAX_EXCLUDE) {
+                valid = 0;
+                config.blacklist_cnt = MAX_EXCLUDE;
+            }
+        }
 
         for (n = 0; n < config.blacklist_cnt; n++)
         {
             sensor = config_setting_get_string_elem(blacklist, n);
-            if (sensor) strlcpy(config.blacklist[n], sensor, SENSKEY_MAXLEN);
+            if (!copy_sensor_key(config.blacklist[n], sensor, config.blacklist, n)) valid = 0;
         }
     }
 
@@ -256,6 +265,7 @@ struct modelProfile *read_profile(struct mfdconfig inscfg, char *modelID)
     const char *key;
     const char *sensor = NULL;
     int valid = 1;
+    char sensor_desc_keys[MAXSENSORS][SENSKEY_MAXLEN] = {{0}};
 
     config_init(&cfg);
 
@@ -290,10 +300,10 @@ struct modelProfile *read_profile(struct mfdconfig inscfg, char *modelID)
                 continue;
             }
 
-            if (config_setting_lookup_string(sensor_desc, "sensor", &key))
-            {
-                strlcpy(tmpprofile->sensordesc[i].id, key, SENSKEY_MAXLEN);
-            }
+            if (!config_setting_lookup_string(sensor_desc, "sensor", &key) ||
+                !copy_sensor_key(sensor_desc_keys[i], key, sensor_desc_keys, i)) valid = 0;
+            else strlcpy(tmpprofile->sensordesc[i].id, sensor_desc_keys[i],
+                         sizeof(tmpprofile->sensordesc[i].id));
 
             if (config_setting_lookup_string(sensor_desc, "value", &base))
             {
@@ -366,12 +376,21 @@ struct modelProfile *read_profile(struct mfdconfig inscfg, char *modelID)
     blacklist = config_lookup(&cfg, "presets.blacklist");
     if (blacklist != NULL)
     {
-        defcfg->blacklist_cnt = min(config_setting_length(blacklist), MAX_EXCLUDE);
+        if (!setting_is_sequence(blacklist)) {
+            valid = 0;
+            defcfg->blacklist_cnt = 0;
+        } else {
+            defcfg->blacklist_cnt = config_setting_length(blacklist);
+            if (defcfg->blacklist_cnt > MAX_EXCLUDE) {
+                valid = 0;
+                defcfg->blacklist_cnt = MAX_EXCLUDE;
+            }
+        }
 
         for (n = 0; n < defcfg->blacklist_cnt; n++)
         {
             sensor = config_setting_get_string_elem(blacklist, n);
-            if (sensor) strlcpy(defcfg->blacklist[n], sensor, SENSKEY_MAXLEN);
+            if (!copy_sensor_key(defcfg->blacklist[n], sensor, defcfg->blacklist, n)) valid = 0;
         }
     }
 
