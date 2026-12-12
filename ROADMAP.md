@@ -2,7 +2,7 @@
 
 ## Current checkpoint
 
-Branch: `dev-applesmc-hwmon-safety`; checkpoint `3c5031a` is pushed. Authorization-cap/timeout regression and post-discovery fan-target disappearance coverage are qualified locally for the next checkpoint. `master` is unchanged.
+Branch: `dev-applesmc-hwmon-safety`; checkpoint `e622616` is pushed. Short-write injection and its legacy/modern rollback results are qualified locally for the next checkpoint. `master` is unchanged.
 
 **Safety boundary:** qualification is synthetic only. `mbpfan` remains the physical fan controller. Macfand has not been started against real fan sysfs, no kernel/firmware/boot state was changed, and Radeon power was not touched.
 
@@ -10,7 +10,7 @@ Branch: `dev-applesmc-hwmon-safety`; checkpoint `3c5031a` is pushed. Authorizati
 
 **Profile/config coverage:** missing, malformed, empty and unsupported profiles; path traversal; long paths/strings; oversized fan/sensor lists; invalid top-level config; and MacPro5,1 profile behavior. Failure paths return errors and clean profile/discovery allocations.
 
-**Hardware fixtures:** legacy `fanN_output`/`fanN_manual` and modern `fanN_target`/`pwmN_enable`; unrelated hwmon candidate; sparse sensor indices; invalid and disappearing sensors; invalid curves and limits; emergency max target; rampdown deadband/step and temperature hysteresis; target disappearance after discovery, open/write failure (`/dev/full`); multiple-fan partial acquisition; restoration failure; already-manual discovery; external mode change; and no usable sensors. Failed restoration is reported and ownership remains marked. Fixtures do not emulate all kernel-specific sysfs errors or short writes.
+**Hardware fixtures:** legacy `fanN_output`/`fanN_manual` and modern `fanN_target`/`pwmN_enable`; unrelated hwmon candidate; sparse sensor indices; invalid and disappearing sensors; invalid curves and limits; emergency max target; rampdown deadband/step and temperature hysteresis; target disappearance after discovery; injected positive short write; open/write failure (`/dev/full`); multiple-fan partial acquisition; restoration failure; already-manual discovery; external mode change; and no usable sensors. Failed target writes restore automatic mode when the fixture permits. Failed restoration is reported and ownership remains marked. Fixtures do not emulate all kernel-specific sysfs errors.
 
 Discovery fixtures now also cover unreadable temperature input and read-only fan control attributes via file permissions. The discovery suite passes with the invoking user unprivileged relative to those temporary fixture modes; this host test still does not reproduce sysfs-specific permission behavior.
 
@@ -84,7 +84,7 @@ Preserve `macfand-git`; audit PKGBUILD backup behavior, standard `/usr` paths, s
 
 ## Next tasks
 
-1. Add deterministic short-write and mid-operation fan-control disappearance injection; current fixtures cover `/dev/full`, directory substitution, permission modes, external mode changes, and sensor disappearance but do not emulate every sysfs errno.
+1. Add further fan mode/attribute disappearance permutations and syscall errno injection; current fixtures cover a short target write, post-discovery target disappearance, `/dev/full`, directory substitution, permission modes, external mode changes, and sensor disappearance but do not emulate every sysfs errno.
 2. Add sensor age thresholds and verify stale samples fail hot using synthetic monotonic-clock fixtures.
 5. Add configured sensor freshness timeout policy and tests only if it improves on the current conservative immediate maximum response to invalid/missing sensors.
 6. Implement additional named thermal policies only after validating profile schema, sensor requirements, hardware bounds, hysteresis, and immediate emergency override behavior.

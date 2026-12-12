@@ -4,9 +4,21 @@
 #include <string.h>
 #include <math.h>
 #include <sys/stat.h>
+#include <sys/types.h>
 #include <unistd.h>
 #include "applesmc.h"
 #include "control.h"
+
+static int inject_short_write;
+ssize_t __real_write(int fd, const void *buffer, size_t length);
+ssize_t __wrap_write(int fd, const void *buffer, size_t length)
+{
+    if (inject_short_write && length > 2) {
+        inject_short_write = 0;
+        return (ssize_t)length - 1;
+    }
+    return __real_write(fd, buffer, length);
+}
 
 static void put(const char *dir, const char *name, const char *value)
 {
@@ -139,6 +151,10 @@ int main(int argc, char **argv)
     assert(set_fan(&smc, cfg) < 0);
     assert(get(smc.fans[0].manual_path) == (modern ? 2 : 0));
     put(argv[1], modern ? "fan1_target" : "fan1_output", "2000\n");
+    inject_short_write = 1; /* manual mode write is two bytes; RPM write is longer */
+    assert(set_fan(&smc, cfg) < 0);
+    assert(!inject_short_write);
+    assert(get(smc.fans[0].manual_path) == (modern ? 2 : 0));
     /* Force target open failure after manual ownership; verify auto restoration. */
     assert(unlink(smc.fans[0].out_path) == 0);
     assert(mkdir(smc.fans[0].out_path, 0700) == 0);
