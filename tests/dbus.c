@@ -296,15 +296,18 @@ int main(void)
     assert(sd_bus_call_method(client, "org.maccontrol.Macfand1", "/org/maccontrol/Macfand1",
         "org.maccontrol.Macfand1", "GetCapabilities", NULL, &reply, "") >= 0);
     assert(sd_bus_message_enter_container(reply, 'a', "s") > 0);
-    int freshness_capability = 0, observation_age_capability = 0;
-    int reload_capability = 0, diagnostics_capability = 0;
+    const char *expected_capabilities[] = {
+        "fan.control", "fan.actual-rpm", "fan.actual-rpm-freshness", "fan.sensor-groups",
+        "sensor.temperature", "sensor.observation-age", "thermal.emergency-override",
+        "thermal.history", "fan.profile-selection", "config.reload", "fan.diagnostic-events"
+    };
+    bool found_capabilities[sizeof(expected_capabilities) / sizeof(expected_capabilities[0])] = {0};
     const char *capability;
     while (sd_bus_message_read(reply, "s", &capability) > 0)
-        if (!strcmp(capability, "fan.actual-rpm-freshness")) freshness_capability = 1;
-        else if (!strcmp(capability, "sensor.observation-age")) observation_age_capability = 1;
-        else if (!strcmp(capability, "config.reload")) reload_capability = 1;
-        else if (!strcmp(capability, "fan.diagnostic-events")) diagnostics_capability = 1;
-    assert(freshness_capability && observation_age_capability && reload_capability && diagnostics_capability);
+        for (size_t i = 0; i < sizeof(expected_capabilities) / sizeof(expected_capabilities[0]); i++)
+            if (!strcmp(capability, expected_capabilities[i])) found_capabilities[i] = true;
+    for (size_t i = 0; i < sizeof(found_capabilities) / sizeof(found_capabilities[0]); i++)
+        assert(found_capabilities[i]);
     assert(sd_bus_message_exit_container(reply) > 0);
     sd_bus_message_unref(reply); reply = NULL;
     assert(sd_bus_call_method(client, "org.maccontrol.Macfand1", "/org/maccontrol/Macfand1",
