@@ -2,7 +2,7 @@
 
 ## Current checkpoint
 
-Branch: `dev-applesmc-hwmon-safety`; checkpoint `5be7b1d` is pushed. The current working changes qualify profile mutations when the Polkit authority is absent. `master` is unchanged.
+Branch: `dev-applesmc-hwmon-safety`; checkpoint `acfcc03` is pushed. The current working changes test control-mode attribute disappearance after discovery. `master` is unchanged.
 
 **Safety boundary:** qualification is synthetic only. `mbpfan` remains the physical fan controller. Macfand has not been started against real fan sysfs, no kernel/firmware/boot state was changed, and Radeon power was not touched.
 
@@ -10,7 +10,7 @@ Branch: `dev-applesmc-hwmon-safety`; checkpoint `5be7b1d` is pushed. The current
 
 **Profile/config coverage:** missing, malformed, empty and unsupported profiles; path traversal; long paths/strings; oversized fan/sensor lists; invalid top-level config; and MacPro5,1 profile behavior. Failure paths return errors and clean profile/discovery allocations.
 
-**Hardware fixtures:** legacy `fanN_output`/`fanN_manual` and modern `fanN_target`/`pwmN_enable`; unrelated hwmon candidate; sparse sensor indices; invalid and disappearing sensors; invalid curves and limits; emergency max target; rampdown deadband/step and temperature hysteresis; target disappearance after discovery; injected `EINTR` retry and positive short write; open/write failure (`/dev/full`); multiple-fan partial acquisition; restoration failure; already-manual discovery; external mode change; and no usable sensors. Interrupted writes retry once the syscall reports interruption; positive short writes fail safely and roll back. Failed target writes restore automatic mode when the fixture permits. Failed restoration is reported and ownership remains marked. Fixtures do not emulate all kernel-specific sysfs errors.
+**Hardware fixtures:** legacy `fanN_output`/`fanN_manual` and modern `fanN_target`/`pwmN_enable`; unrelated hwmon candidate; sparse sensor indices; invalid and disappearing sensors; invalid curves and limits; emergency max target; rampdown deadband/step and temperature hysteresis; target and mode attribute disappearance after discovery; injected `EINTR` retry and positive short write; open/write failure (`/dev/full`); multiple-fan partial acquisition; restoration failure; already-manual discovery; external mode change; and no usable sensors. Interrupted writes retry once the syscall reports interruption; positive short writes fail safely and roll back. Failed target writes restore automatic mode when the fixture permits. Failed restoration is reported and ownership remains marked. Fixtures do not emulate all kernel-specific sysfs errors.
 
 Sensor freshness handling retains the timestamp of the last good sample when the latest read fails. This preserves a useful stale age for diagnostics while marking the reading invalid; thermal control treats invalid/missing sensor groups as emergency maximum on that same pass. No stale-data grace period is enabled. Unit and D-Bus tests distinguish an invalid sensor with an old valid sample from one that has never been valid.
 

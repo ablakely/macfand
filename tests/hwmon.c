@@ -192,6 +192,11 @@ int main(int argc, char **argv)
     assert(restore_fans(&smc) == 0);
     assert(get(smc.fans[0].manual_path) == (modern ? 2 : 0));
     assert(!smc.fans[0].manual_owned);
+    int target_before_mode_loss = get(smc.fans[0].out_path);
+    assert(unlink(smc.fans[0].manual_path) == 0);
+    assert(set_fan(&smc, cfg) < 0); /* mode attribute disappears after discovery */
+    put(argv[1], modern ? "pwm1_enable" : "fan1_manual", modern ? "2\n" : "0\n");
+    assert(get(smc.fans[0].out_path) == target_before_mode_loss); /* no target write without mode control */
     inject_eintr_write = 1;
     assert(set_fan(&smc, cfg) == 0); /* interrupted target write retries successfully */
     assert(!inject_eintr_write);
