@@ -10,6 +10,8 @@ Latest verification: clean default build warning-free; optional `WITH_DBUS=0` bu
 
 Profile regression suite now also verifies malformed top-level configuration exits with failure, both normally and under ASan/UBSan.
 
+Hwmon fixture now places an unrelated fan-capable chip before applesmc in class enumeration; both legacy and modern discovery tests still select the applesmc device by its `name`, under normal and ASan/UBSan runs.
+
 Thermal fixture assertions additionally verify inverted threshold and contradictory RPM policy fail hot, critical override reaches the actual validated fixture maximum, and requests exceeding observed hardware min/max stay clamped. `cppcheck`, `clang`, and `scan-build` are not installed on this host.
 
 Packaging follow-up: unified the profile location at `/usr/share/macfand/machines`, declared `libsystemd` for the default D-Bus-enabled AUR build, added `backup=('etc/macfand.conf')`, fixed staged `/etc` and systemd directory creation, and repaired uninstall paths. `make install` and `make uninstall` passed under a temporary DESTDIR with `/usr` prefix; no files were installed into the host.
