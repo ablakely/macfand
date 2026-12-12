@@ -177,8 +177,13 @@ int main(int argc, char **argv)
     assert(smc.control_fault);
     assert(!smc.fans[0].manual_owned);
     assert(get(smc.fans[0].out_path) == smc.fans[0].speed);
+    profile.defaultcfg->emergency_temp = 85;
+    cfg.emergency_temp = 100; /* explicit user value takes precedence */
     put(argv[1], "temp3_input", "90000\n");
     read_sensors(&smc, cfg);
+    calc_fan(&smc, cfg);
+    assert(!smc.emergency); /* user threshold suppresses the legacy/profile threshold */
+    cfg.emergency_temp = 0;
     calc_fan(&smc, cfg);
     assert(smc.fans[0].speed == 6000);
     assert(smc.emergency);

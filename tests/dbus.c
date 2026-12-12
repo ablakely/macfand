@@ -153,6 +153,7 @@ int main(void)
         {.id=3,.valid=false,.value=NAN,.last_valid_usec=1}, {.id=4,.valid=false,.value=NAN}};
     strcpy(sensors[0].key, "TCXC"); strcpy(sensors[1].key, "TG0D");
     struct applesmc smc = { .fan_cnt=2, .sensor_cnt=3, .active_sensors=1, .temp_max=61.5f,
+                            .emergency_temp=90,
                             .detected_model_id="MacBookPro11,5", .profile_model_id="macbookpro11,5",
                             .fans=fans, .sensors=sensors };
     smc.history_count = smc.history_next = 2;
@@ -184,6 +185,7 @@ int main(void)
     const char *status;
     assert(sd_bus_message_read(reply, "s", &status) > 0);
     assert(strstr(status, "\"fan_count\":2"));
+    assert(strstr(status, "\"emergency_temp_c\":90"));
     assert(strstr(status, "\"emergency\":false"));
     assert(strstr(status, "\"control_fault\":false"));
     assert(strstr(status, "\"model_id\":\"MacBookPro11,5\""));

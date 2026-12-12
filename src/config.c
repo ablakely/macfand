@@ -106,6 +106,10 @@ struct mfdconfig read_cfg(struct mfdconfig config, char *file)
         if (intbase >= 0 && intbase <= 10) config.temp_hysteresis = intbase;
         else fprintf(stderr, "Ignoring out-of-range config.temp_hysteresis (expected 0..10 C)\n");
     }
+    if (config_lookup_int(cf, "config.emergency_temp", &intbase)) {
+        if (intbase >= 50 && intbase <= 90) config.emergency_temp = intbase;
+        else fprintf(stderr, "Ignoring out-of-range config.emergency_temp (expected 50..90 C)\n");
+    }
     config.history_samples = MAX_HISTORY_SAMPLES;
     if (config_lookup_int(cf, "config.history_samples", &intbase)) {
         if (intbase >= 0 && intbase <= MAX_HISTORY_SAMPLES) config.history_samples = intbase;
@@ -307,6 +311,11 @@ struct modelProfile *read_profile(struct mfdconfig inscfg, char *modelID)
 
     if (config_lookup_int(&cfg, "presets.temp_avg_ceiling", &intbase))
         defcfg->temp_avg_ceiling = intbase;
+
+    if (config_lookup_int(&cfg, "presets.emergency_temp", &intbase)) {
+        if (intbase >= 50 && intbase <= 90) defcfg->emergency_temp = intbase;
+        else fprintf(stderr, "Ignoring out-of-range presets.emergency_temp (expected 50..90 C)\n");
+    }
 
     
     blacklist = config_lookup(&cfg, "presets.blacklist");

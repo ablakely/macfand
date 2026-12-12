@@ -51,6 +51,7 @@ struct mfdconfig
     int    rampdown_step;
     int    rampup_step;
     int    temp_hysteresis;
+    int    emergency_temp;
     int    history_samples;
     bool   valid;
     char   blacklist[MAX_EXCLUDE][SENSKEY_MAXLEN];

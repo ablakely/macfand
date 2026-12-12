@@ -85,6 +85,13 @@ int main(int argc, char **argv)
         free(cfg.modelID);
         return 0;
     }
+    if (!strcmp(argv[2], "emergencyconfig") || !strcmp(argv[2], "emergencyconfigbad")) {
+        struct mfdconfig parsed = read_cfg(cfg, argv[1]);
+        assert(parsed.valid);
+        assert(parsed.emergency_temp == (!strcmp(argv[2], "emergencyconfig") ? 80 : 0));
+        free(cfg.modelID);
+        return 0;
+    }
     if (!strcmp(argv[2], "configdefaults")) {
         struct mfdconfig parsed = read_cfg(cfg, argv[1]);
         assert(parsed.valid);
@@ -113,6 +120,13 @@ int main(int argc, char **argv)
     }
     int bad_group = !strncmp(argv[2], "badgroup-", 9);
     struct modelProfile *p = read_profile(cfg, bad_group ? argv[2] + 9 : argv[2]);
+    if (!strcmp(argv[2], "emergencyprofile") || !strcmp(argv[2], "emergencybadprofile")) {
+        assert(p && p->defaultcfg);
+        assert(p->defaultcfg->emergency_temp ==
+               (!strcmp(argv[2], "emergencyprofile") ? 82 : 0));
+        free(p->defaultcfg); free(p); free(cfg.modelID);
+        return 0;
+    }
     if (!strcmp(argv[2], "limits")) {
         assert(p && p->defaultcfg);
         assert(p->fanctrl[MAXFANS-1].active);

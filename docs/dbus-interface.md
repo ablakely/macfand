@@ -14,7 +14,7 @@ The interface is additive within an API major version. A future incompatible met
 | Method | Input | Output | Access |
 |---|---|---|---|
 | `GetVersion` | none | `ss`: daemon version, API version | unprivileged |
-| `GetStatus` | none | `s`: JSON object containing detected Apple `model_id` (or `null`), configured `profile_model_id`, fan/sensor counts, active sensor count, maximum temperature in Celsius or `null`, emergency state, fan-control fault state, and active profile identifier | unprivileged |
+| `GetStatus` | none | `s`: JSON object containing detected Apple `model_id` (or `null`), configured `profile_model_id`, fan/sensor counts, active sensor count, maximum temperature in Celsius or `null`, effective emergency threshold in Celsius, emergency state, fan-control fault state, and active profile identifier | unprivileged |
 | `GetCapabilities` | none | `as`: supported capability identifiers | unprivileged |
 | `GetFans` | none | `a(iiiiibb)`: fan ID, requested target, observed RPM, hardware minimum, hardware maximum, observed-RPM-valid, daemon-owns-manual-control | unprivileged |
 | `GetFanSensors` | none | `a(isb)`: one row per configured fan/sensor mapping, containing fan ID, sensor key, and whether the latest cached sample is valid | unprivileged |

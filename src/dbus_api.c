@@ -85,8 +85,9 @@ static int method_status(sd_bus_message *m, void *userdata, sd_bus_error *ret_er
     else
         snprintf(model, sizeof(model), "null");
     int n = snprintf(json, sizeof(json),
-        "{\"model_id\":%s,\"profile_model_id\":\"%s\",\"fan_count\":%d,\"sensor_count\":%d,\"active_sensors\":%d,\"temperature_max_c\":%s,\"emergency\":%s,\"control_fault\":%s,\"profile\":\"%s\"}",
+        "{\"model_id\":%s,\"profile_model_id\":\"%s\",\"fan_count\":%d,\"sensor_count\":%d,\"active_sensors\":%d,\"temperature_max_c\":%s,\"emergency_temp_c\":%d,\"emergency\":%s,\"control_fault\":%s,\"profile\":\"%s\"}",
         model, smc->profile_model_id, smc->fan_cnt, smc->sensor_cnt, smc->active_sensors, temp,
+        smc->emergency_temp,
         smc->emergency ? "true" : "false",
         smc->control_fault ? "true" : "false",
         profile_name(smc->profile));

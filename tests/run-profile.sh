@@ -12,6 +12,8 @@ printf 'config: { temp_hysteresis = 99; };\n' > "$tmp/profiles/macfand-hysteresi
 printf 'config: { history_samples = 99; };\n' > "$tmp/profiles/macfand-historybad.conf"
 printf 'config: { history_samples = 0; };\n' > "$tmp/profiles/macfand-historyzero.conf"
 printf 'config: { rampup_step = -1; };\n' > "$tmp/profiles/macfand-rampupbad.conf"
+printf 'config: { emergency_temp = 80; };\n' > "$tmp/profiles/macfand-emergency.conf"
+printf 'config: { emergency_temp = 91; };\n' > "$tmp/profiles/macfand-emergencybad.conf"
 cat > "$tmp/profiles/macfand.conf" <<'EOF'
     config: { polling_interval = 0; rampdown_deadband = 100; rampdown_step = 250; rampup_step = 100; temp_hysteresis = 1; history_samples = 12; fan_ctrl = ({ fan_sensors = ("TCXC", "TG0D"); }); };
 EOF
@@ -57,6 +59,14 @@ with open(p,'w') as f:
     f.write(','.join('{ use_avg = true; floor = 40; ceiling = 80; min_speed = 500; max_speed = 5000; }' for _ in range(24)))
     f.write('); };')
 PY
+cat > "$tmp/profiles/emergencyprofile.conf" <<'EOF'
+profile = { sensor_desc = ({ sensor = "TCXC"; value = "CPU"; }); fan_desc = ({ num = 1; value = "Fan"; }); };
+presets = { emergency_temp = 82; fan_ctrl = ({ use_avg = true; }); };
+EOF
+cat > "$tmp/profiles/emergencybadprofile.conf" <<'EOF'
+profile = { sensor_desc = ({ sensor = "TCXC"; value = "CPU"; }); fan_desc = ({ num = 1; value = "Fan"; }); };
+presets = { emergency_temp = 91; fan_ctrl = ({ use_avg = true; }); };
+EOF
 cc -std=gnu99 -Wall -Wextra -Iinclude ${CFLAGS:-} tests/profile.c tests/fail-calloc.c src/config.c src/util.c -Wl,--wrap=calloc -lconfig -lm ${LDFLAGS:-} -o "$tmp/profile-test"
 for model in missing malformed empty unsupported traversal; do "$tmp/profile-test" "$tmp/profiles" "$model"; done
 "$tmp/profile-test" "$tmp/profiles" pathlong
@@ -77,6 +87,10 @@ done
 "$tmp/profile-test" "$tmp/profiles/macfand-historybad.conf" historybad
 "$tmp/profile-test" "$tmp/profiles/macfand-historyzero.conf" historyzero
 "$tmp/profile-test" "$tmp/profiles/macfand-rampupbad.conf" rampupbad
+"$tmp/profile-test" "$tmp/profiles/macfand-emergency.conf" emergencyconfig
+"$tmp/profile-test" "$tmp/profiles/macfand-emergencybad.conf" emergencyconfigbad
+"$tmp/profile-test" "$tmp/profiles" emergencyprofile
+"$tmp/profile-test" "$tmp/profiles" emergencybadprofile
 "$tmp/profile-test" "$PWD/macfand.conf" configdefaults
 "$tmp/profile-test" "$tmp/profiles" limits
 "$tmp/profile-test" "$tmp/profiles" macpro5,1

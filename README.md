@@ -4,6 +4,8 @@ Fan control daemon for Apple Computers running Linux through the applesmc kernel
 ## Configuration
 See the [Configuration](https://github.com/ablakely/macfand/wiki/Configuration) wiki page
 
+`config.emergency_temp` optionally sets the all-sensor emergency threshold in Celsius (50–90). A machine profile may instead provide `presets.emergency_temp`; the global setting overrides the profile value. If neither is set, the historical 90 °C behavior remains for compatibility. Thresholds should be set only from validated platform guidance; emergency mode forces discovered maximum fan targets and does not disable firmware thermal protections.
+
 ## Installing
 
 ### Arch / Manjaro / EndeavourOS

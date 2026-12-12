@@ -84,7 +84,13 @@ int adjust(struct applesmc *smc, struct mfdconfig cfg)
 
 void calc_fan(struct applesmc *smc, struct mfdconfig cfg)
 {
-    smc->emergency = !isfinite(smc->temp_max) || smc->temp_max >= 90;
+    /* Keep the historical fallback, while allowing validated model-specific
+     * profile thresholds and explicit administrator overrides. */
+    int emergency_temp = cfg.emergency_temp > 0 ? cfg.emergency_temp :
+        (cfg.profile && cfg.profile->defaultcfg && cfg.profile->defaultcfg->emergency_temp > 0
+            ? cfg.profile->defaultcfg->emergency_temp : 90);
+    smc->emergency_temp = emergency_temp;
+    smc->emergency = !isfinite(smc->temp_max) || smc->temp_max >= emergency_temp;
     for (int i = 0; i < smc->fan_cnt; i++) {
         struct fan *f = &smc->fans[i];
         const struct fan_ctrl *c = &cfg.fanctrl[i], *p = &cfg.profile->fanctrl[i];
@@ -98,7 +104,8 @@ void calc_fan(struct applesmc *smc, struct mfdconfig cfg)
         int ceil = use_avg ? (cfg.temp_avg_ceiling > 0 ? cfg.temp_avg_ceiling : cfg.profile->defaultcfg->temp_avg_ceiling)
                            : (c->ceiling > 0 ? c->ceiling : p->ceiling);
         float temp = use_avg ? smc->temp_avg : f->sensor_avg;
-        int emergency = !isfinite(temp) || !isfinite(smc->temp_max) || smc->temp_max >= 90;
+        int emergency = !isfinite(temp) || !isfinite(smc->temp_max) ||
+            smc->temp_max >= emergency_temp || temp >= emergency_temp;
         if (emergency || floor >= ceil || lo > hi) {
             smc->emergency = true;
             if (!isfinite(temp)) f->control_temp_valid = false;
