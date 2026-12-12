@@ -371,6 +371,12 @@ int main(void)
         "org.maccontrol.Macfand1.Error.HardwareUnavailable"));
     sd_bus_error_free(&handoff_error);
     assert(smc.profile == MACFAND_PROFILE_CONFIGURED && fans[0].manual_owned);
+    for (int i = 0; i < 100 && !atomic_load(&fault_diagnostic_restore); i++) {
+        int processed = sd_bus_process(client, NULL);
+        assert(processed >= 0);
+        if (!processed) sd_bus_wait(client, 10000);
+    }
+    assert(atomic_load(&fault_diagnostic_restore) > 0);
     assert(rmdir(fan_mode_failure) == 0);
     strlcpy(fans[0].manual_path, fan_mode_path, sizeof(fans[0].manual_path));
     assert(sd_bus_call_method(client, "org.maccontrol.Macfand1", "/org/maccontrol/Macfand1",

@@ -276,10 +276,11 @@ static void profile_requests_commit(void)
                 else
                     sd_bus_reply_method_return(pending->call, "b", 1);
             } else if (!strcmp(pending->profile, "apple-automatic")) {
-                if (restore_fans(pending->smc) < 0)
+                if (restore_fans(pending->smc) < 0) {
+                    macfand_bus_publish_state(sd_bus_message_get_bus(pending->call), pending->smc);
                     sd_bus_reply_method_errorf(pending->call, "org.maccontrol.Macfand1.Error.HardwareUnavailable",
                                                "could not return every fan to firmware control");
-                else {
+                } else {
                     pending->smc->profile = MACFAND_PROFILE_APPLE_AUTOMATIC;
                     macfand_bus_publish_state(sd_bus_message_get_bus(pending->call), pending->smc);
                     sd_bus_reply_method_return(pending->call, "s", pending->profile);
