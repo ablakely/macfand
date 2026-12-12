@@ -32,9 +32,12 @@ static int read_mode(const char *path, int *mode)
     FILE *fp = fopen(path, "r");
     char value[32], *end;
     if (!fp) return 0;
-    int ok = fgets(value, sizeof(value), fp) != NULL;
-    fclose(fp);
-    if (!ok) return 0;
+    size_t used = fread(value, 1, sizeof(value) - 1, fp);
+    int read_error = ferror(fp);
+    int extra = fgetc(fp);
+    if (fclose(fp)) read_error = 1;
+    if (!used || read_error || extra != EOF || memchr(value, '\0', used)) return 0;
+    value[used] = '\0';
     errno = 0;
     long parsed = strtol(value, &end, 10);
     if (errno || end == value || parsed < INT_MIN || parsed > INT_MAX) return 0;

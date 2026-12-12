@@ -54,7 +54,7 @@ static int read_int(const char *path, int *out)
         used += (size_t)n;
     }
     int close_error = close(fd);
-    if (!used || used == sizeof(buf) - 1 || close_error) return 0;
+    if (!used || used == sizeof(buf) - 1 || close_error || memchr(buf, '\0', used)) return 0;
     buf[used] = 0;
     errno = 0;
     val = strtol(buf, &end, 10);

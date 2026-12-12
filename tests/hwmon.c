@@ -59,6 +59,14 @@ static void put(const char *dir, const char *name, const char *value)
     assert(fclose(f) == 0);
 }
 
+static void put_bytes(const char *path, const void *data, size_t size)
+{
+    FILE *f = fopen(path, "wb");
+    assert(f);
+    assert(fwrite(data, 1, size, f) == size);
+    assert(fclose(f) == 0);
+}
+
 static int get(const char *path)
 {
     FILE *f = fopen(path, "r");
@@ -93,6 +101,16 @@ int main(int argc, char **argv)
     assert(smc.sensor_cnt == 3); /* includes a sparse sensor index */
     read_sensors(&smc, cfg);
     assert(smc.active_sensors == 2); /* ignore invalid negative sentinel */
+    static const char nul_sensor[] = {'6','5','0','0','0','\0','j','u','n','k','\n'};
+    put_bytes(smc.sensors[0].fname, nul_sensor, sizeof(nul_sensor));
+    read_sensors(&smc, cfg);
+    assert(!smc.sensors[0].valid); /* embedded NUL cannot hide trailing sysfs data */
+    calc_fan(&smc, cfg);
+    assert(smc.emergency && smc.fans[0].speed == smc.fans[0].max_rpm);
+    put(argv[1], "temp1_input", "65000\n");
+    read_sensors(&smc, cfg);
+    calc_fan(&smc, cfg);
+    assert(!smc.emergency);
     assert(smc.fans[0].actual_valid && smc.fans[0].actual_rpm == 2000);
     uint64_t last_good_rpm_sample = smc.fans[0].actual_last_valid_usec;
     assert(last_good_rpm_sample > 0);
@@ -360,6 +378,12 @@ int main(int argc, char **argv)
     assert(get(smc.fans[0].manual_path) == (modern ? 2 : 0));
     assert(!smc.fans[0].manual_owned);
     int target_before_mode_loss = get(smc.fans[0].out_path);
+    char nul_mode[4] = {modern ? '2' : '0', '\0', 'x', '\n'};
+    put_bytes(smc.fans[0].manual_path, nul_mode, sizeof(nul_mode));
+    assert(set_fan(&smc, cfg) < 0); /* embedded NUL cannot hide malformed mode data */
+    assert(smc.control_fault_reason == MACFAND_FAULT_MODE_READ);
+    assert(get(smc.fans[0].out_path) == target_before_mode_loss);
+    put(argv[1], modern ? "pwm1_enable" : "fan1_manual", modern ? "2\n" : "0\n");
     assert(unlink(smc.fans[0].manual_path) == 0);
     assert(set_fan(&smc, cfg) < 0); /* mode attribute disappears after discovery */
     assert(smc.control_fault_reason == MACFAND_FAULT_MODE_READ && smc.control_fault_fan_id == 1);
