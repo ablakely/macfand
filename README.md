@@ -6,6 +6,8 @@ See the [Configuration](https://github.com/ablakely/macfand/wiki/Configuration) 
 
 `config.emergency_temp` optionally sets the all-sensor emergency threshold in Celsius (50–90). A machine profile may instead provide `presets.emergency_temp`; the global setting overrides the profile value. If neither is set, the historical 90 °C behavior remains for compatibility. Thresholds should be set only from validated platform guidance; emergency mode forces discovered maximum fan targets and does not disable firmware thermal protections.
 
+See the [safety and failure-mode behavior](docs/safety-failure-modes.md), [D-Bus interface](docs/dbus-interface.md), and [MacControl integration roadmap](docs/maccontrol-integration.md).
+
 ## Installing
 
 ### Arch / Manjaro / EndeavourOS

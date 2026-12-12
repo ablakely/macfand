@@ -41,6 +41,14 @@ package() {
     # Install docs & license
     install -Dm644 LICENSE "$pkgdir/usr/share/licenses/$pkgname/LICENSE"
     install -Dm644 README.md "$pkgdir/usr/share/doc/$pkgname/README.md"
+    install -Dm644 docs/safety-failure-modes.md \
+        "$pkgdir/usr/share/doc/$pkgname/safety-failure-modes.md"
+    install -Dm644 docs/dbus-interface.md \
+        "$pkgdir/usr/share/doc/$pkgname/dbus-interface.md"
+    install -Dm644 docs/physical-qualification.md \
+        "$pkgdir/usr/share/doc/$pkgname/physical-qualification.md"
+    install -Dm644 docs/maccontrol-integration.md \
+        "$pkgdir/usr/share/doc/$pkgname/maccontrol-integration.md"
     install -Dm644 macfand.1 "$pkgdir/usr/share/man/man1/macfand.1"
     install -Dm644 data/org.maccontrol.macfand.policy \
         "$pkgdir/usr/share/polkit-1/actions/org.maccontrol.macfand.policy"
