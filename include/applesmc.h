@@ -58,8 +58,8 @@ struct applesmc
 };
 
 int countFans(char *basePath);
-void find_applesmc(struct applesmc *smc);
-void scan_sensors(struct applesmc *smc, struct mfdconfig cfg);
+int find_applesmc(struct applesmc *smc);
+int scan_sensors(struct applesmc *smc, struct mfdconfig cfg);
 void read_sensors(struct applesmc *smc, struct mfdconfig cfg);
 
 #endif

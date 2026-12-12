@@ -1,0 +1,49 @@
+#!/bin/sh
+set -eu
+cd "$(dirname "$0")/.."
+tmp=$(mktemp -d)
+trap 'rm -rf "$tmp"' EXIT HUP INT TERM
+root="$tmp/hwmon"
+mkdir -p "$root"
+cc -std=gnu99 -Wall -Wextra ${CFLAGS:-} -Iinclude "-DHWMON_DIR=\"$root\"" \
+    tests/discovery.c src/applesmc.c src/util.c -lm ${LDFLAGS:-} -o "$tmp/discovery-test"
+put() { printf '%s\n' "$3" > "$2/$1"; }
+expect_reject() {
+    if "$tmp/discovery-test"; then
+        echo "discovery unexpectedly accepted fixture: $1" >&2
+        exit 1
+    fi
+    rm -rf "$root"/*
+}
+
+mkdir -p "$root/hwmon0"
+put name "$root/hwmon0" applesmc
+put fan1_min "$root/hwmon0" -1
+put fan1_max "$root/hwmon0" 5000
+expect_reject contradictory-rpm-bounds
+
+mkdir -p "$root/hwmon0"
+put name "$root/hwmon0" applesmc
+put fan2_min "$root/hwmon0" 1000
+put fan2_max "$root/hwmon0" 5000
+expect_reject sparse-fan-numbering
+
+mkdir -p "$root/hwmon0"
+put name "$root/hwmon0" applesmc
+put fan1_min "$root/hwmon0" 1000
+put fan1_max "$root/hwmon0" 5000
+expect_reject missing-control-attributes
+
+mkdir -p "$root/hwmon0"
+put name "$root/hwmon0" applesmc
+put fan1_min "$root/hwmon0" 1000
+put fan1_max "$root/hwmon0" 5000
+put fan1_target "$root/hwmon0" 1000
+put pwm1_enable "$root/hwmon0" 2
+if "$tmp/discovery-test"; then
+    echo 'sensorless device unexpectedly accepted' >&2
+    exit 1
+fi
+rm -rf "$root"/*
+
+echo 'discovery rejection tests PASS'

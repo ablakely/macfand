@@ -141,8 +141,15 @@ int main(int argc, char *argv[])
     if (!cf.profile) return EXIT_FAILURE;
     smc->defaults = cf.profile->defaultcfg;
 
-    find_applesmc(smc);
-    scan_sensors(smc, cf);
+    if (find_applesmc(smc) < 0 || scan_sensors(smc, cf) < 0) {
+        free(smc->fans);
+        free(smc->sensors);
+        if (cf.profile) {
+            free(cf.profile->defaultcfg);
+            free(cf.profile);
+        }
+        return EXIT_FAILURE;
+    }
 
 #ifdef WITH_DBUS
     sd_bus *bus = NULL;

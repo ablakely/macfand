@@ -2,11 +2,13 @@
 
 ## Current checkpoint
 
-Branch: `dev-applesmc-hwmon-safety`, current pushed commit `8c750b0`. Working tree was clean at this review. Changes since baseline `216c315` are committed and pushed; `master` is unchanged.
+Branch: `dev-applesmc-hwmon-safety`. The current qualification work is in progress; the next checkpoint will include safe error propagation from discovery and sensor enumeration plus rejected-hardware fixtures. `master` is unchanged.
 
 Candidate now has synthetic qualification only. It has not been activated against physical fans. The active physical cooling service remains mbpfan. No kernel or production hardware state has been modified.
 
 Latest verification: clean default build warning-free; optional `WITH_DBUS=0` build succeeds; `-fanalyzer` build reports no findings. `tests/run-hwmon.sh`, `tests/run-profile.sh`, `tests/run-dbus.sh`, and `tests/run-daemon-bus.sh` pass. Hwmon fixtures cover legacy/modern control, unrelated competing hwmon chip discovery, invalid/malformed temperature, disappearance, failed target write after manual acquisition, restoration, bounds, emergency behavior, and rampdown policy. Profile tests cover malformed top-level config, missing/malformed/empty/unsupported profiles, path traversal, long paths/strings, list caps, and MacPro5,1. Sanitizer suites pass with `ASAN_OPTIONS=detect_leaks=0`; LeakSanitizer faults in this environment. Private bus tests cover API signatures, duplicate ownership, unknown method, serial and concurrent clients, client disconnect, and service reconnect. End-to-end synthetic daemon test restarts its private bus and confirms daemon re-registration and automatic mode restoration.
+
+Latest local rerun after discovery API changes: clean D-Bus-enabled and `WITH_DBUS=0` builds pass; profile, legacy/modern hwmon and discovery failure fixtures pass; discovery/profile/hwmon sanitizer runs pass with leak detection disabled; `run-dbus.sh` and `run-daemon-bus.sh` pass with private-socket permission. GCC `-fanalyzer` reports no findings in `applesmc.c` and `macfan.c`. Discovery failures now return to the caller with allocations cleared, and sensor enumeration returns an error instead of calling `exit()`; main performs cleanup on either failure. New fixtures cover contradictory fan bounds, sparse fan IDs, missing writable controls, and no usable temperature sensors. Physical control remains untested and inactive; mbpfan remains the active physical controller.
 
 Profile regression suite now also verifies malformed top-level configuration exits with failure, both normally and under ASan/UBSan.
 
@@ -34,7 +36,7 @@ GCC `-fanalyzer` clean-build completed without findings. Profile model IDs now r
 
 ## Issue review
 
-- [#19](https://github.com/ablakely/macfand/issues/19): verified against the upstream applesmc hwmon conversion patch: temperature inputs/labels remain standard, fan output becomes `fanN_target`, manual control becomes `pwmN_enable`, and `fanN_safe` remains a nonstandard extra attribute. Applesmc automatic/manual values are 2/1, matching this candidate. Fixture gaps remain for disappearing attributes, permissions and multiple hwmon devices.
+- [#19](https://github.com/ablakely/macfand/issues/19): verified against the upstream applesmc hwmon conversion patch: temperature inputs/labels remain standard, fan output becomes `fanN_target`, manual control becomes `pwmN_enable`, and `fanN_safe` remains a nonstandard extra attribute. Applesmc automatic/manual values are 2/1, matching this candidate. Synthetic tests cover legacy/modern discovery, a competing hwmon device, disappearing temperature data, and failed writes; missing/read-only controls and malformed discovery bounds are explicitly rejected. Permission-denied behavior still requires a non-root test fixture or injected syscall layer.
 - [#20 / PR](https://github.com/ablakely/macfand/pull/20): upstream `macsmc_hwmon` source confirms fan writes require module `fan_control`, validate SMC min/max, switch manual with mode key 1 for a valid target, and return to automatic via target 0/mode key 0. These semantics differ from applesmc `pwmN_enable`; do not reuse applesmc control logic for T2. PR external-sensor identity and label parsing still need review. T2 support remains unimplemented and unqualified.
 
 PR #20 diff review: useful candidates are hottest-sensor policy, explicit validity, target clamping from actual min/max, gradual rampdown with immediate rampup, and config backup. Do not transplant code wholesale: its external sensor registry is process-global and capped, uses `atoi` for sysfs values (accepts malformed input), and directly polls arbitrary hwmon sensors such as `amdgpu:junction` without runtime-suspend awareness; that can violate the no-wake requirement. Its label parsing assumes a parenthesized SMC key; add strict parser tests if this backend is pursued. Its `release_fans` writes target zero for macsmc (correct per driver) but legacy applesmc control release must continue to use legacy manual mode. No T2 physical qualification is supplied for this host.
@@ -48,7 +50,7 @@ Driver references reviewed: [applesmc hwmon conversion discussion](https://lkml.
 - Audit allocation, config validation/reload, model profile selection, bounds, sensor freshness/disappearance, partial writes, shutdown and service lifecycle.
 - Expand synthetic hwmon fixtures and failure injection. Add warning-clean, sanitizer, and static-analysis runs where available.
 - Verify legacy `fanN_output`/`fanN_manual` and modern `fanN_target`/`pwmN_enable` semantics by attributes and driver source, not kernel version.
-- Add safe error propagation instead of process exits in reusable discovery/control paths.
+- Discovery and sensor-scan failures now propagate to main for cleanup. Remaining control-layer process exits and concurrent signal/lifecycle behavior still need audit.
 - Validate fan bounds from hardware; never guess limits.
 - Keep emergency policy explicit: maximum cooling only when the control path and bounds are validated; otherwise return to firmware control where possible.
 - Physical qualification remains blocked pending a separate procedure and explicit activation authorization.
@@ -59,7 +61,7 @@ Multiple sensor groups, independent fans, freshness/plausibility, interpolation,
 
 ## Phase 3: macfand D-Bus
 
-Implement a stable versioned system-bus API for read-only capabilities/status/events and validated profile/config/reload/automatic-control requests. Read status without root; authorize mutations via Polkit. Include bounded inputs, stable errors, discovery, rate limits, and disconnect/bus-loss independence. The daemon remains the sole owner of fan writes. Initial API implementation started in `src/dbus_api.c`; method contract: `org.maccontrol.Macfand1` at `/org/maccontrol/Macfand1`, with `GetVersion` and `GetStatus`. Not yet integrated into main loop, service activation, or regression tested; do not claim an operational bus API yet.
+Operational read-only API: `org.maccontrol.Macfand1` at `/org/maccontrol/Macfand1`; version/status, capabilities, fan and sensor methods. The daemon remains sole fan writer. The private bus suite validates signatures, duplicate ownership, unknown methods, serial/concurrent clients and service reconnect; the synthetic daemon test exercises bus restart/re-registration. Mutations and Polkit authorization remain unimplemented; thermal deadlines are independently scheduled and dispatch is bounded, but measured stress latency is still outstanding.
 
 ## Phase 4: MacControl integration
 
@@ -94,9 +96,9 @@ Preserve `macfand-git`; audit PKGBUILD backup behavior, standard `/usr` paths, s
 
 ## Next tasks
 
-1. Exercise system-bus owner loss/restart through the daemon reconnect path and measure thermal deadline behavior under bus load.
-2. Expand hardware discovery fixtures for multiple hwmon candidates, missing/read-only attributes, sparse fan numbering and contradictory bounds.
-3. Add sensor freshness thresholds and validate stale/missing-sensor response against configured fan groups.
-4. Implement D-Bus authorization and profile selection only after asynchronous/bounded Polkit integration and synthetic mutation tests exist.
-5. Implement capability-aware named thermal policies, hysteresis and rate-limited rampdown while preserving immediate emergency override.
-6. Prepare separate bootstrap/integration contracts for maccontrold, macctl, mac-applet and mac-overview.
+1. Add deterministic permission/error injection for hwmon reads and writes, partial acquisition, and restoration failure; distinguish actual safe automatic fallback from unverified cleanup.
+2. Add sensor age thresholds and verify stale samples fail hot using synthetic monotonic-clock fixtures.
+3. Measure D-Bus request load against control-deadline jitter and extend sustained multi-client traffic tests.
+4. Implement bounded asynchronous Polkit authorization for validated profile selection; no arbitrary fan targets or sysfs writes.
+5. Implement capability-aware named thermal policies and explicit hysteresis, preserving immediate emergency override.
+6. Continue lifecycle/concurrency audit, then package/policy qualification and remaining MacControl contracts.

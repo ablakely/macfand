@@ -45,10 +45,10 @@ int main(int argc, char **argv)
     profile.fanctrl[0].sensor_cnt = 2;
     strcpy(profile.fanctrl[0].sensors[0], "TCXC");
     strcpy(profile.fanctrl[0].sensors[1], "TG0D");
-    find_applesmc(&smc);
+    assert(find_applesmc(&smc) == 0);
     assert(smc.fan_cnt == 1);
     assert(smc.fans[0].auto_mode == (modern ? 2 : 0));
-    scan_sensors(&smc, cfg);
+    assert(scan_sensors(&smc, cfg) == 0);
     assert(smc.sensor_cnt == 3); /* includes a sparse sensor index */
     read_sensors(&smc, cfg);
     assert(smc.active_sensors == 2); /* ignore invalid negative sentinel */

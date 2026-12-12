@@ -80,7 +80,7 @@ int countFans(char *basePath)
     return count;
 }
 
-void find_applesmc(struct applesmc *smc)
+int find_applesmc(struct applesmc *smc)
 {
     DIR *dir = opendir(HWMON_DIR);
     struct dirent *ent;
@@ -89,7 +89,10 @@ void find_applesmc(struct applesmc *smc)
     smc->sensors = calloc(MAXSENSORS, sizeof(*smc->sensors));
     if (!dir || !smc->fans || !smc->sensors) {
         fprintf(stderr, "Cannot allocate or discover applesmc\n");
-        exit(EXIT_FAILURE);
+        if (dir) closedir(dir);
+        free(smc->fans); free(smc->sensors);
+        smc->fans = NULL; smc->sensors = NULL;
+        return -1;
     }
     while ((ent = readdir(dir))) {
         if (strncmp(ent->d_name, "hwmon", 5)) continue;
@@ -105,7 +108,7 @@ void find_applesmc(struct applesmc *smc)
     closedir(dir);
     if (!smc->path[0]) {
         fprintf(stderr, "Cannot find applesmc fan interface\n");
-        exit(EXIT_FAILURE);
+        goto fail;
     }
     for (int i = 1; i <= MAXFANS; i++) {
         int lo, hi;
@@ -113,12 +116,12 @@ void find_applesmc(struct applesmc *smc)
         if (!attr(path, smc->path, "fan%d_max", i) || !read_int(path, &hi) ||
             lo < 0 || hi <= lo) {
             fprintf(stderr, "Invalid fan %d bounds\n", i);
-            exit(EXIT_FAILURE);
+            goto fail;
         }
         /* Profiles currently index fans by contiguous hardware IDs. */
         if (i != smc->fan_cnt + 1) {
             fprintf(stderr, "Non-contiguous fan numbering; refusing control\n");
-            exit(EXIT_FAILURE);
+            goto fail;
         }
         struct fan *fan = &smc->fans[smc->fan_cnt++];
         fan->id = i;
@@ -136,16 +139,23 @@ void find_applesmc(struct applesmc *smc)
         }
         if (access(fan->out_path, W_OK) || access(fan->manual_path, W_OK)) {
             fprintf(stderr, "Fan %d control attributes unavailable\n", i);
-            exit(EXIT_FAILURE);
+            goto fail;
         }
     }
     if (!smc->fan_cnt) {
         fprintf(stderr, "No fans found\n");
-        exit(EXIT_FAILURE);
+        goto fail;
     }
+    return 0;
+fail:
+    free(smc->fans); free(smc->sensors);
+    smc->fans = NULL; smc->sensors = NULL;
+    smc->fan_cnt = smc->sensor_cnt = 0;
+    smc->path[0] = 0;
+    return -1;
 }
 
-void scan_sensors(struct applesmc *smc, struct mfdconfig cfg)
+int scan_sensors(struct applesmc *smc, struct mfdconfig cfg)
 {
     smc->sensor_cnt = 0;
     for (int i = 1; i <= MAXSENSORS; i++) {
@@ -180,8 +190,9 @@ void scan_sensors(struct applesmc *smc, struct mfdconfig cfg)
     }
     if (!smc->sensor_cnt) {
         fprintf(stderr, "No sensors detected\n");
-        exit(EXIT_FAILURE);
+        return -1;
     }
+    return 0;
 }
 
 void read_sensors(struct applesmc *smc, struct mfdconfig cfg)
