@@ -166,6 +166,15 @@ for profile in machines/*.conf; do
     model=${model%.conf}
     "$tmp/profile-test" "$tmp/profiles" "$model"
 done
+python3 - <<'PY'
+from pathlib import Path
+import re
+
+profiles = {path.stem.lower() for path in Path("machines").glob("*.conf")}
+matrix = set(re.findall(r"^\|\s*([a-z]+[0-9,]+)\s*\|", Path("Compatibility.md").read_text(), re.M))
+if profiles != matrix:
+    raise SystemExit(f"compatibility matrix mismatch: missing={sorted(profiles - matrix)}, extra={sorted(matrix - profiles)}")
+PY
 "$tmp/profile-test" "$tmp/profiles" alloc-profile
 "$tmp/profile-test" "$tmp/profiles" alloc-default
 echo 'profile tests PASS'
