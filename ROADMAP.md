@@ -2,11 +2,11 @@
 
 ## Current checkpoint
 
-Branch: `dev-applesmc-hwmon-safety`. Candidate baseline: `216c315`. At the starting audit, `make` and `sh tests/run-hwmon.sh` pass. This is synthetic qualification only; no physical fan-control qualification has occurred.
+Branch: `dev-applesmc-hwmon-safety`, current pushed commit `8c750b0`. Working tree was clean at this review. Changes since baseline `216c315` are committed and pushed; `master` is unchanged.
 
-Working changes under qualification: inline bounded profile strings, improved Makefile, initial single-threaded read-only D-Bus dispatch, profile error cleanup, and tests. No changes committed/pushed.
+Candidate now has synthetic qualification only. It has not been activated against physical fans. The active physical cooling service remains mbpfan. No kernel or production hardware state has been modified.
 
-Latest verification: clean default build warning-free; optional `WITH_DBUS=0` build succeeds; hwmon fixtures cover legacy/modern control, malformed and invalid temperatures, missing sensor after discovery, failed target write after entering manual mode, and automatic restoration. Both test scripts support ASan+UBSan; runs pass with `ASAN_OPTIONS=detect_leaks=0` (LeakSanitizer faults in this environment). Profile tests cover missing/malformed/empty/unsupported profile, overlong path and strings, config sensor list cap, profile array caps and MacPro5,1. Private D-Bus test passes GetVersion/GetStatus, duplicate name rejection, unknown method, 500 serial calls, client disconnect/reconnect, and four concurrent clients. System bus owner-loss/restart and integrated daemon reconnection remain untested.
+Latest verification: clean default build warning-free; optional `WITH_DBUS=0` build succeeds; `-fanalyzer` build reports no findings. `tests/run-hwmon.sh`, `tests/run-profile.sh`, `tests/run-dbus.sh`, and `tests/run-daemon-bus.sh` pass. Hwmon fixtures cover legacy/modern control, unrelated competing hwmon chip discovery, invalid/malformed temperature, disappearance, failed target write after manual acquisition, restoration, bounds, emergency behavior, and rampdown policy. Profile tests cover malformed top-level config, missing/malformed/empty/unsupported profiles, path traversal, long paths/strings, list caps, and MacPro5,1. Sanitizer suites pass with `ASAN_OPTIONS=detect_leaks=0`; LeakSanitizer faults in this environment. Private bus tests cover API signatures, duplicate ownership, unknown method, serial and concurrent clients, client disconnect, and service reconnect. End-to-end synthetic daemon test restarts its private bus and confirms daemon re-registration and automatic mode restoration.
 
 Profile regression suite now also verifies malformed top-level configuration exits with failure, both normally and under ASan/UBSan.
 
@@ -16,9 +16,9 @@ Thermal fixture assertions additionally verify inverted threshold and contradict
 
 Packaging follow-up: unified the profile location at `/usr/share/macfand/machines`, declared `libsystemd` for the default D-Bus-enabled AUR build, added `backup=('etc/macfand.conf')`, fixed staged `/etc` and systemd directory creation, and repaired uninstall paths. `make install` and `make uninstall` passed under a temporary DESTDIR with `/usr` prefix; no files were installed into the host.
 
-Optional dependency verification: `make clean && make WITH_DBUS=0` succeeds without libsystemd linkage, followed by the default D-Bus-enabled clean build. Private-bus smoke suite now passes four concurrent clients, client disconnect/reconnect, duplicate name, unknown method and serial traffic. Main-daemon bus restart/reconnect remains untested. The control loop now uses a monotonic sensor deadline and bounds bus wait by remaining poll time; timing under load still needs end-to-end fixture measurement.
+Optional dependency verification: `make clean && make WITH_DBUS=0` succeeds without libsystemd linkage, followed by the default D-Bus-enabled clean build. Private-bus tests cover concurrent clients, client disconnect/reconnect, duplicate name, unknown method, serial traffic, and synthetic main-daemon recovery after bus restart. Deadline behavior is structurally bounded and must still be measured under sustained traffic.
 
-Read-only API expanded with typed `GetCapabilities`, `GetFans` and `GetSensors` methods. Fan data separates requested target from observed RPM and includes validity and manual-ownership booleans. Typed arrays were checked against signatures in the private-bus integration test. Sensor freshness timestamps and daemon-level bus-restart tests remain open.
+Read-only API includes typed `GetCapabilities`, `GetFans` and `GetSensors` methods. Fan data separates requested target from observed RPM and includes validity and manual-ownership booleans. Sensor data includes monotonic last-valid age, and `GetStatus` includes emergency state. These methods are tested against private-bus signatures and response contents.
 
 `GetStatus` now includes an emergency-state boolean. The control calculation sets it for critical temperature, missing/invalid control observations, or invalid fan curve bounds; it clears on a subsequent normal calculation. Fixture tests assert normal and emergency states, and private D-Bus tests verify status field presence.
 
