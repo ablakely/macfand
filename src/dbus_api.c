@@ -103,6 +103,7 @@ static int method_capabilities(sd_bus_message *m, void *userdata, sd_bus_error *
     r = sd_bus_message_open_container(reply, 'a', "s");
     if (r >= 0) r = sd_bus_message_append(reply, "s", "fan.control");
     if (r >= 0) r = sd_bus_message_append(reply, "s", "fan.actual-rpm");
+    if (r >= 0) r = sd_bus_message_append(reply, "s", "fan.sensor-groups");
     if (r >= 0) r = sd_bus_message_append(reply, "s", "sensor.temperature");
     if (r >= 0) r = sd_bus_message_append(reply, "s", "thermal.emergency-override");
     if (r >= 0) r = sd_bus_message_append(reply, "s", "thermal.history");
@@ -337,6 +338,32 @@ static int method_fans(sd_bus_message *m, void *userdata, sd_bus_error *ret_erro
     return r;
 }
 
+static int method_fan_sensors(sd_bus_message *m, void *userdata, sd_bus_error *ret_error)
+{
+    (void)ret_error;
+    const struct applesmc *smc = userdata;
+    sd_bus_message *reply = NULL;
+    int r = sd_bus_message_new_method_return(m, &reply);
+    if (r < 0) return r;
+    r = sd_bus_message_open_container(reply, 'a', "(isb)");
+    for (int i = 0; r >= 0 && i < smc->fan_cnt; i++) {
+        const struct fan *fan = &smc->fans[i];
+        int count = fan->sensor_key_count;
+        if (count < 0) count = 0;
+        if (count > MAX_TARGETS) count = MAX_TARGETS;
+        for (int j = 0; r >= 0 && j < count; j++) {
+            r = sd_bus_message_open_container(reply, 'r', "isb");
+            if (r >= 0) r = sd_bus_message_append(reply, "isb", fan->id,
+                fan->sensor_keys[j], fan->sensor_key_valid[j]);
+            if (r >= 0) r = sd_bus_message_close_container(reply);
+        }
+    }
+    if (r >= 0) r = sd_bus_message_close_container(reply);
+    if (r >= 0) r = sd_bus_send(sd_bus_message_get_bus(m), reply, NULL);
+    sd_bus_message_unref(reply);
+    return r;
+}
+
 static int method_sensors(sd_bus_message *m, void *userdata, sd_bus_error *ret_error)
 {
     (void)ret_error;
@@ -396,6 +423,7 @@ static const sd_bus_vtable vtable[] = {
     SD_BUS_METHOD("GetStatus", "", "s", method_status, SD_BUS_VTABLE_UNPRIVILEGED),
     SD_BUS_METHOD("GetCapabilities", "", "as", method_capabilities, SD_BUS_VTABLE_UNPRIVILEGED),
     SD_BUS_METHOD("GetFans", "", "a(iiiiibb)", method_fans, SD_BUS_VTABLE_UNPRIVILEGED),
+    SD_BUS_METHOD("GetFanSensors", "", "a(isb)", method_fan_sensors, SD_BUS_VTABLE_UNPRIVILEGED),
     SD_BUS_METHOD("GetSensors", "", "a(isdbt)", method_sensors, SD_BUS_VTABLE_UNPRIVILEGED),
     SD_BUS_METHOD("GetHistory", "", "a(tdbb)", method_history, SD_BUS_VTABLE_UNPRIVILEGED),
     SD_BUS_METHOD("GetProfiles", "", "as", method_get_profiles, SD_BUS_VTABLE_UNPRIVILEGED),

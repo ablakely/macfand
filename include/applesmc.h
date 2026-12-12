@@ -44,6 +44,9 @@ struct fan
     int auto_mode;
     bool manual_owned;
     float sensor_avg;
+    int sensor_key_count;
+    char sensor_keys[MAX_TARGETS][SENSKEY_MAXLEN];
+    bool sensor_key_valid[MAX_TARGETS];
 };
 
 struct thermal_sample

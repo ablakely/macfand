@@ -282,12 +282,23 @@ void read_sensors(struct applesmc *smc, struct mfdconfig cfg)
         const struct fan_ctrl *c = cfg.fanctrl[i].sensor_cnt ? &cfg.fanctrl[i] : &cfg.profile->fanctrl[i];
         float peak = NAN;
         int matched = 0;
-        for (int j = 0; j < c->sensor_cnt; j++) {
+        int group_count = c->sensor_cnt;
+        if (group_count < 0) group_count = 0;
+        if (group_count > MAX_TARGETS) group_count = MAX_TARGETS;
+        smc->fans[i].sensor_key_count = group_count;
+        memset(smc->fans[i].sensor_keys, 0, sizeof(smc->fans[i].sensor_keys));
+        memset(smc->fans[i].sensor_key_valid, 0, sizeof(smc->fans[i].sensor_key_valid));
+        for (int j = 0; j < group_count; j++) {
+            strlcpy(smc->fans[i].sensor_keys[j], c->sensors[j],
+                    sizeof(smc->fans[i].sensor_keys[j]));
             for (int k = 0; k < smc->sensor_cnt; k++) {
                 struct sensor *s = &smc->sensors[k];
-                if (s->valid && !strcmp(c->sensors[j], s->key)) {
-                    if (!isfinite(peak) || s->value > peak) peak = s->value;
-                    matched++;
+                if (!strcmp(c->sensors[j], s->key)) {
+                    if (s->valid) {
+                        smc->fans[i].sensor_key_valid[j] = true;
+                        if (!isfinite(peak) || s->value > peak) peak = s->value;
+                        matched++;
+                    }
                     break;
                 }
             }

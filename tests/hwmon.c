@@ -114,6 +114,10 @@ int main(int argc, char **argv)
     read_sensors(&smc, cfg);
     assert(fabsf(smc.fans[0].sensor_avg - 65) < .01);
     assert(fabsf(smc.fans[1].sensor_avg - 55) < .01);
+    assert(smc.fans[0].sensor_key_count == 1 && smc.fans[0].sensor_key_valid[0]);
+    assert(!strcmp(smc.fans[0].sensor_keys[0], "TCXC"));
+    assert(smc.fans[1].sensor_key_count == 1 && smc.fans[1].sensor_key_valid[0]);
+    assert(!strcmp(smc.fans[1].sensor_keys[0], "TG0D"));
     calc_fan(&smc, cfg);
     assert(smc.fans[0].speed == 4000);
     assert(smc.fans[1].speed == 1667);
@@ -190,6 +194,7 @@ int main(int argc, char **argv)
     put(argv[1], "temp3_input", "-127000\n");
     read_sensors(&smc, cfg);
     assert(!gpu_sensor->valid && gpu_sensor->last_valid_usec == last_good_gpu_sample);
+    assert(!smc.fans[0].sensor_key_valid[1]); /* group diagnostics share the latest sensor cache */
     calc_fan(&smc, cfg);
     assert(smc.fans[0].speed == 6000); /* missing required GPU sensor */
     assert(smc.emergency);

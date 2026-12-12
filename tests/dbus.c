@@ -145,6 +145,10 @@ int main(void)
 {
     struct fan fans[2] = {{.id=1,.speed=2100,.actual_rpm=2000,.min_rpm=1000,.max_rpm=6000,.actual_valid=true,.manual_owned=false},
                           {.id=2,.speed=3200,.actual_rpm=-1,.min_rpm=1500,.max_rpm=6500,.actual_valid=false}};
+    fans[0].sensor_key_count = 2;
+    strcpy(fans[0].sensor_keys[0], "TCXC");
+    strcpy(fans[0].sensor_keys[1], "TG0D");
+    fans[0].sensor_key_valid[0] = true;
     struct sensor sensors[3] = {{.id=1,.valid=true,.value=61.5f,.last_valid_usec=1},
         {.id=3,.valid=false,.value=NAN,.last_valid_usec=1}, {.id=4,.valid=false,.value=NAN}};
     strcpy(sensors[0].key, "TCXC"); strcpy(sensors[1].key, "TG0D");
@@ -194,9 +198,9 @@ int main(void)
     sd_bus_message_unref(reply); reply = NULL;
     strlcpy(smc.detected_model_id, "MacBookPro11,5", sizeof(smc.detected_model_id));
 
-    const char *methods[] = {"GetCapabilities", "GetFans", "GetSensors", "GetHistory"};
-    const char *signatures[] = {"as", "a(iiiiibb)", "a(isdbt)", "a(tdbb)"};
-    for (int i=0; i<4; i++) {
+    const char *methods[] = {"GetCapabilities", "GetFans", "GetFanSensors", "GetSensors", "GetHistory"};
+    const char *signatures[] = {"as", "a(iiiiibb)", "a(isb)", "a(isdbt)", "a(tdbb)"};
+    for (int i=0; i<5; i++) {
         int call_result = sd_bus_call_method(client, "org.maccontrol.Macfand1", "/org/maccontrol/Macfand1",
             "org.maccontrol.Macfand1", methods[i], NULL, &reply, "");
         if (call_result < 0) fprintf(stderr, "%s failed: %s\n", methods[i], strerror(-call_result));
@@ -204,6 +208,21 @@ int main(void)
         assert(!strcmp(sd_bus_message_get_signature(reply, true), signatures[i]));
         sd_bus_message_unref(reply); reply = NULL;
     }
+    assert(sd_bus_call_method(client, "org.maccontrol.Macfand1", "/org/maccontrol/Macfand1",
+        "org.maccontrol.Macfand1", "GetFanSensors", NULL, &reply, "") >= 0);
+    assert(sd_bus_message_enter_container(reply, 'a', "(isb)") > 0);
+    int mapped_fan, available;
+    const char *mapped_sensor;
+    assert(sd_bus_message_enter_container(reply, 'r', "isb") > 0);
+    assert(sd_bus_message_read(reply, "isb", &mapped_fan, &mapped_sensor, &available) > 0);
+    assert(mapped_fan == 1 && !strcmp(mapped_sensor, "TCXC") && available);
+    assert(sd_bus_message_exit_container(reply) > 0);
+    assert(sd_bus_message_enter_container(reply, 'r', "isb") > 0);
+    assert(sd_bus_message_read(reply, "isb", &mapped_fan, &mapped_sensor, &available) > 0);
+    assert(mapped_fan == 1 && !strcmp(mapped_sensor, "TG0D") && !available);
+    assert(sd_bus_message_exit_container(reply) > 0);
+    assert(sd_bus_message_exit_container(reply) > 0);
+    sd_bus_message_unref(reply); reply = NULL;
     assert(sd_bus_call_method(client, "org.maccontrol.Macfand1", "/org/maccontrol/Macfand1",
         "org.maccontrol.Macfand1", "GetProfiles", NULL, &reply, "") >= 0);
     assert(!strcmp(sd_bus_message_get_signature(reply, true), "as"));
