@@ -93,6 +93,20 @@ int main(int argc, char **argv)
     assert(smc.fans[0].speed == 6000); /* contradictory RPM request fails hot */
     profile.fanctrl[0].min_speed = 1000;
     profile.fanctrl[0].max_speed = 9000;
+    cfg.rampdown_deadband = 100;
+    cfg.rampdown_step = 250;
+    smc.fans[0].last_target = 4000;
+    smc.fans[0].target_valid = true;
+    calc_fan(&smc, cfg);
+    assert(smc.fans[0].speed == 3750); /* controlled rampdown */
+    smc.fans[0].last_target = 2050;
+    calc_fan(&smc, cfg);
+    assert(smc.fans[0].speed == 2050); /* deadband suppresses hunting */
+    put(argv[1], "temp1_input", "60000\n");
+    put(argv[1], "temp3_input", "60000\n");
+    read_sensors(&smc, cfg);
+    calc_fan(&smc, cfg);
+    assert(smc.fans[0].speed > 2050); /* rampup remains immediate */
     put(argv[1], "temp1_input", "90000\n");
     put(argv[1], "temp3_input", "90000\n");
     read_sensors(&smc, cfg);

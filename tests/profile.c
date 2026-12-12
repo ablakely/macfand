@@ -25,6 +25,8 @@ int main(int argc, char **argv)
     if (!strcmp(argv[2], "config")) {
         struct mfdconfig parsed = read_cfg(cfg, argv[1]);
         assert(parsed.pollingInterval == 5);
+        assert(parsed.rampdown_deadband == 100);
+        assert(parsed.rampdown_step == 250);
         assert(parsed.fanctrl[0].sensor_cnt == MAX_TARGETS);
         assert(parsed.fanctrl[0].sensors[0][SENSKEY_MAXLEN-1] == 0);
         free(cfg.modelID); return 0;

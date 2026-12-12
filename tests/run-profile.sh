@@ -9,7 +9,7 @@ printf 'not a valid config {' > "$tmp/profiles/malformed.conf"
 : > "$tmp/profiles/empty.conf"
 printf 'not a valid config {' > "$tmp/profiles/macfand-bad.conf"
 cat > "$tmp/profiles/macfand.conf" <<'EOF'
-config: { polling_interval = 0; fan_ctrl = ({ fan_sensors = (
+config: { polling_interval = 0; rampdown_deadband = 100; rampdown_step = 250; fan_ctrl = ({ fan_sensors = (
 "ABCDEFGHIJKLMNOPQRSTUVWX", "A", "B", "C", "D", "E", "F", "G", "H", "I", "J", "K"); }); };
 EOF
 python3 - "$tmp/profiles/limits.conf" <<'PY'

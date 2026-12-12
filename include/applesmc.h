@@ -34,6 +34,8 @@ struct fan
     int  speed;
     int actual_rpm;
     bool actual_valid;
+    int last_target;
+    bool target_valid;
     int min_rpm, max_rpm;
     int auto_mode;
     bool manual_owned;

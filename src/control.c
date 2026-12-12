@@ -69,15 +69,25 @@ void calc_fan(struct applesmc *smc, struct mfdconfig cfg)
         int ceil = use_avg ? (cfg.temp_avg_ceiling > 0 ? cfg.temp_avg_ceiling : cfg.profile->defaultcfg->temp_avg_ceiling)
                            : (c->ceiling > 0 ? c->ceiling : p->ceiling);
         float temp = use_avg ? smc->temp_avg : f->sensor_avg;
-        if (!isfinite(temp) || !isfinite(smc->temp_max) || smc->temp_max >= 90 ||
-            floor >= ceil || lo > hi) {
+        int emergency = !isfinite(temp) || !isfinite(smc->temp_max) || smc->temp_max >= 90;
+        if (emergency || floor >= ceil || lo > hi) {
             f->speed = f->max_rpm;
             continue;
         }
         float t = (temp - floor) / (ceil - floor);
         if (t < 0) t = 0;
         if (t > 1) t = 1;
-        f->speed = (int)lroundf(lo + t * (hi - lo));
+        int target = (int)lroundf(lo + t * (hi - lo));
+        if (f->target_valid && target < f->last_target) {
+            int decrease = f->last_target - target;
+            if (cfg.rampdown_deadband > 0 && decrease < cfg.rampdown_deadband)
+                target = f->last_target;
+            else if (cfg.rampdown_step > 0 && decrease > cfg.rampdown_step)
+                target = f->last_target - cfg.rampdown_step;
+        }
+        if (target < f->min_rpm) target = f->min_rpm;
+        if (target > f->max_rpm) target = f->max_rpm;
+        f->speed = target;
     }
 }
 
@@ -92,6 +102,8 @@ void set_fan(struct applesmc *smc, struct mfdconfig cfg)
             if (!write_int(f->manual_path, 1)) goto fail;
         }
         if (!write_int(f->out_path, f->speed)) goto fail;
+        f->last_target = f->speed;
+        f->target_valid = true;
     }
     return;
 fail:

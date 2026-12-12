@@ -22,6 +22,8 @@ Read-only API expanded with typed `GetCapabilities`, `GetFans` and `GetSensors` 
 
 Sensor reads now retain a monotonic timestamp for the last valid sample. `GetSensors` reports that sample age in microseconds, with `UINT64_MAX` plus `valid=false` before any valid observation. Private-bus tests check both valid age and unavailable sentinel. Timestamp-based stale-policy thresholds still need configuration and safety review.
 
+Advanced thermal policy work: optional `rampdown_deadband` and `rampdown_step` config keys now smooth target decreases using the last successfully written target. Rampup remains immediate, emergency/unavailable-sensor max cooling bypasses both limits, and targets remain clamped to observed hardware bounds. Synthetic fixtures cover deadband, step limiting, rampup and critical override.
+
 Private D-Bus service test now closes its service connection, reopens/registers the name, and confirms a fresh client call. This exercises API teardown and reacquisition; restarting the actual bus daemon while the macfand main loop is running remains pending.
 
 End-to-end `tests/run-daemon-bus.sh` now builds a test daemon with temporary config and synthetic hwmon files, restarts a private bus, confirms bounded retry/re-registration, terminates the daemon, and verifies the fixture's `pwm1_enable` returned to automatic mode. Test passed with sandbox escalation for local sockets. Physical hardware and the system bus were not used.
