@@ -69,19 +69,20 @@ if DBUS_SYSTEM_BUS_ADDRESS="unix:path=$tmp/bus" "$tmp/macfand-test" -n -d >"$tmp
     exit 1
 fi
 
-# Saturate service dispatch while verifying that thermal deadlines still run.
-DBUS_SYSTEM_BUS_ADDRESS="unix:path=$tmp/bus" "$tmp/dbus-flood" 2000 & flood1=$!
-DBUS_SYSTEM_BUS_ADDRESS="unix:path=$tmp/bus" "$tmp/dbus-flood" 2000 & flood2=$!
-DBUS_SYSTEM_BUS_ADDRESS="unix:path=$tmp/bus" "$tmp/dbus-flood" 2000 & flood3=$!
-DBUS_SYSTEM_BUS_ADDRESS="unix:path=$tmp/bus" "$tmp/dbus-flood" 2000 & flood4=$!
+# Sustain request traffic while measuring repeated control deadlines.
+python3 tests/measure-deadline.py "$hw/hwmon0/fan1_target" 3000 >"$tmp/deadline.log" & monitorpid=$!
+DBUS_SYSTEM_BUS_ADDRESS="unix:path=$tmp/bus" "$tmp/dbus-flood" 0 & flood1=$!
+DBUS_SYSTEM_BUS_ADDRESS="unix:path=$tmp/bus" "$tmp/dbus-flood" 0 & flood2=$!
+DBUS_SYSTEM_BUS_ADDRESS="unix:path=$tmp/bus" "$tmp/dbus-flood" 0 & flood3=$!
+DBUS_SYSTEM_BUS_ADDRESS="unix:path=$tmp/bus" "$tmp/dbus-flood" 0 & flood4=$!
 printf '70000\n' > "$hw/hwmon0/temp1_input"
-i=0
-while [ "$(cat "$hw/hwmon0/fan1_target")" -ne 3000 ]; do
-    kill -0 "$daemonpid"
-    [ "$i" -lt 60 ] || { echo 'thermal control deadline starved under D-Bus traffic' >&2; exit 1; }
-    sleep 0.05; i=$((i+1))
-done
-wait "$flood1"; wait "$flood2"; wait "$flood3"; wait "$flood4"
+wait "$monitorpid"
+cat "$tmp/deadline.log"
+kill "$flood1" "$flood2" "$flood3" "$flood4"
+wait "$flood1" 2>/dev/null || true
+wait "$flood2" 2>/dev/null || true
+wait "$flood3" 2>/dev/null || true
+wait "$flood4" 2>/dev/null || true
 
 kill "$buspid"
 wait "$buspid" 2>/dev/null || true
