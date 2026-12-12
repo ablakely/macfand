@@ -197,6 +197,18 @@ int main(int argc, char **argv)
     read_sensors(&smc, cfg);
     assert(smc.fans[0].sensor_key_count == 2);
 
+    /* Curve-only overrides inherit the profile's sensor mapping. */
+    cfg.fanctrl[0].active = 1;
+    cfg.fanctrl[0].floor = 55;
+    cfg.fanctrl[0].ceiling = 80;
+    read_sensors(&smc, cfg);
+    assert(smc.fans[0].sensor_key_count == 2);
+    assert(!strcmp(smc.fans[0].sensor_keys[0], "TCXC"));
+    calc_fan(&smc, cfg);
+    assert(smc.fans[0].speed == 3600);
+    memset(&cfg.fanctrl[0], 0, sizeof(cfg.fanctrl[0]));
+    read_sensors(&smc, cfg);
+
     /* Bound interpolation even when a synthetic driver reports INT_MAX. */
     int original_max_rpm = smc.fans[0].max_rpm;
     int original_profile_max = profile.fanctrl[0].max_speed;

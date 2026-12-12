@@ -282,7 +282,9 @@ void read_sensors(struct applesmc *smc, struct mfdconfig cfg)
         if (fan->actual_valid) fan->actual_last_valid_usec = sample_usec;
     }
     for (int i = 0; i < smc->fan_cnt; i++) {
-        const struct fan_ctrl *c = cfg.fanctrl[i].active ? &cfg.fanctrl[i] : &cfg.profile->fanctrl[i];
+        const struct fan_ctrl *c = cfg.fanctrl[i].active &&
+            (cfg.fanctrl[i].sensor_cnt > 0 || cfg.fanctrl[i].use_avgctrl)
+                ? &cfg.fanctrl[i] : &cfg.profile->fanctrl[i];
         float peak = NAN;
         int matched = 0;
         int group_count = c->sensor_cnt;

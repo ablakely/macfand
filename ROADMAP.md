@@ -2,7 +2,7 @@
 
 ## Current checkpoint
 
-Branch: `dev-applesmc-hwmon-safety`; checkpoint `f0b27ad` is pushed. The current change rejects scalar sequence elements in top-level fan control arrays and machine-profile sensor/fan descriptor and control arrays. Tests cover scalar top-level fan entries and scalar profile fan, sensor, and fan descriptor entries. Normal and ASan/UBSan profile tests, complete `sh tests/run-all.sh`, and GCC `-fanalyzer` pass. The published checkpoint also rejects arrays beyond their fixed capacities while accepting exact-capacity profiles. `master` is unchanged.
+Branch: `dev-applesmc-hwmon-safety`; checkpoint `f961041` is pushed. The current change preserves profile sensor mappings when a per-fan config overrides only curve floor/ceiling, while an explicit average-all-sensors override reports an empty explicit mapping and controls from the aggregate. Legacy and modern fixtures assert both behaviors and the 3600 RPM curve-only target. Normal and ASan/UBSan hwmon tests, complete `sh tests/run-all.sh`, and GCC `-fanalyzer` pass. `master` is unchanged.
 
 **Safety boundary:** qualification is synthetic only. `mbpfan` remains the physical fan controller. Macfand has not been started against real fan sysfs, no kernel/firmware/boot state was changed, and Radeon power was not touched.
 
@@ -33,6 +33,8 @@ Normal shutdown now uses the same cleanup path as rejected startup, releasing se
 The sensor plausibility boundary above 120 °C is directly exercised: a 120.001 °C hwmon sample is invalidated, reported unavailable rather than as a temperature, and leaves the last-good freshness timestamp unchanged. Because the required per-fan group includes the invalid sensor, control takes the emergency maximum path. This passes for both legacy and modern interfaces, normally and under ASan/UBSan; the full regression suite passes on 2026-12-12.
 
 Per-fan `use_avg` overrides with an intentionally empty sensor list now report no explicit fan/sensor mappings, while thermal control uses the average of all valid discovered observations. Synthetic legacy and modern tests verify the computed 60 °C average target and that unrelated profile sensor keys do not appear in the override mapping. The focused tests pass normally and under ASan/UBSan; `sh tests/run-all.sh` passes on 2026-12-12.
+
+Curve-only fan overrides continue to inherit their profile sensor mapping; selecting a config record for thresholds does not erase the profile's sensor group. Synthetic legacy and modern cases assert that mapping and a 55–80 °C curve target of 3600 RPM. The average-all override case remains separately covered. Normal and ASan/UBSan hwmon tests, full suite, and `-fanalyzer` pass on 2026-12-12.
 
 Lifecycle audit found that HUP reload previously ignored failed firmware-mode restoration and proceeded to `exec`, risking a new controller operating after the old controller could not relinquish hardware. Reload now refuses to exec on restoration failure, exits unsuccessfully, and retries restoration only through common shutdown cleanup. A failed final shutdown restoration also produces failure status. The synthetic daemon test makes the control-mode attribute unwritable immediately before HUP, verifies the reload refusal, failure exit and PID-lock cleanup, and checks that no replacement daemon is running. Normal and ASan/UBSan private-bus daemon lifecycle runs pass. As with any userspace service, SIGKILL, kernel panic, or power loss cannot guarantee cleanup; the SMC/firmware watchdog behavior remains a physical qualification item.
 
