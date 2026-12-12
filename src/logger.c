@@ -39,38 +39,36 @@ void logger(struct applesmc *smc, struct mfdconfig cfg, int fancy, int usef)
     {
         for (j = 0; j < smc->fan_cnt; j++)
         {
-            sensor_avg = isnan(smc->fans[j].sensor_avg) ? smc->temp_avg : smc->fans[j].sensor_avg;
-            if (fancy == 1)
-            {
-                if (usef == 1)
-                {
-                    printf("\033[u\033[0m\033[1;33mFan %d [%s]: %d RPM / Control temp: %.0fF\033[u\033[0m\n", j+1, (cfg.profile->fandesc[j].desc[0] ? cfg.profile->fandesc[j].desc : "Unknown"), smc->fans[j].speed, ctof(sensor_avg));
-                }
-                else
-                {
-                    printf("\033[u\033[0m\033[1;33mFan %d [%s]: %d RPM / Control temp: %.0fC\033[u\033[0m\n", j+1, (cfg.profile->fandesc[j].desc[0] ? cfg.profile->fandesc[j].desc : "Unknown"), smc->fans[j].speed, sensor_avg);
-                }
-            }
+            const struct fan_ctrl *fan_config = cfg.fanctrl[j].active &&
+                (cfg.fanctrl[j].sensor_cnt > 0 || cfg.fanctrl[j].use_avgctrl)
+                    ? &cfg.fanctrl[j] : &cfg.profile->fanctrl[j];
+            sensor_avg = fan_config->use_avgctrl ? smc->temp_avg : smc->fans[j].sensor_avg;
+            char temp_text[32];
+            if (!isfinite(sensor_avg))
+                snprintf(temp_text, sizeof(temp_text), "N/A");
             else
-            {
-                if (usef == 1)
-                {
-                    printf("Fan %d [%s]: %d RPM / Control temp: %.0fF\n", j+1, (cfg.profile->fandesc[j].desc[0] ? cfg.profile->fandesc[j].desc : "Unknown"), smc->fans[j].speed, ctof(sensor_avg));
-                }
-                else
-                {
-                    printf("Fan %d [%s]: %d RPM / Control temp: %.0fC\n", j+1, (cfg.profile->fandesc[j].desc[0] ? cfg.profile->fandesc[j].desc : "Unknown"), smc->fans[j].speed, sensor_avg);
+                snprintf(temp_text, sizeof(temp_text), "%.0f%c", usef ? ctof(sensor_avg) : sensor_avg, usef ? 'F' : 'C');
+            char actual_text[32];
+            if (smc->fans[j].actual_valid)
+                snprintf(actual_text, sizeof(actual_text), "%d RPM", smc->fans[j].actual_rpm);
+            else
+                snprintf(actual_text, sizeof(actual_text), "N/A");
+            if (fancy == 1)
+                printf("\033[u\033[0m\033[1;33mFan %d [%s]: Target %d RPM / Actual %s / Control temp: %s\033[u\033[0m\n", j+1, (cfg.profile->fandesc[j].desc[0] ? cfg.profile->fandesc[j].desc : "Unknown"), smc->fans[j].speed, actual_text, temp_text);
+            else
+                printf("Fan %d [%s]: Target %d RPM / Actual %s / Control temp: %s\n", j+1, (cfg.profile->fandesc[j].desc[0] ? cfg.profile->fandesc[j].desc : "Unknown"), smc->fans[j].speed, actual_text, temp_text);
 
-                }
-            }
-
-            for (k = 0; k < cfg.profile->fanctrl[j].sensor_cnt; k++)
+            for (k = 0; k < fan_config->sensor_cnt; k++)
             {
                 for (i = 0; i < smc->sensor_cnt; i++)
                 {
-                    if (strcmp(smc->sensors[i].key, cfg.profile->fanctrl[j].sensors[k]) == 0 && smc->sensors[i].blacklisted != true)
+                    if (strcmp(smc->sensors[i].key, fan_config->sensors[k]) == 0 && smc->sensors[i].blacklisted != true)
                     {
-                        if (fancy == 1)
+                        if (!smc->sensors[i].valid)
+                        {
+                            printf("\t%s = N/A", smc->sensors[i].key);
+                        }
+                        else if (fancy == 1)
                         {
                             if (usef == 1)
                             {

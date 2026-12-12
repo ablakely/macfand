@@ -3,6 +3,7 @@ set -eu
 cd "$(dirname "$0")/.."
 
 sh tests/run-profile.sh
+sh tests/run-logger.sh
 sh tests/run-model-detect.sh
 sh tests/run-hwmon.sh
 sh tests/run-discovery-fail.sh
