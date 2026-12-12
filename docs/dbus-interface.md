@@ -14,7 +14,7 @@ The interface is additive within an API major version. A future incompatible met
 | Method | Input | Output | Access |
 |---|---|---|---|
 | `GetVersion` | none | `ss`: daemon version, API version | unprivileged |
-| `GetStatus` | none | `s`: JSON object containing fan count, sensor count, active sensor count, maximum temperature in Celsius or `null`, emergency state, and active profile identifier | unprivileged |
+| `GetStatus` | none | `s`: JSON object containing fan count, sensor count, active sensor count, maximum temperature in Celsius or `null`, emergency state, fan-control fault state, and active profile identifier | unprivileged |
 | `GetCapabilities` | none | `as`: supported capability identifiers | unprivileged |
 | `GetFans` | none | `a(iiiiibb)`: fan ID, requested target, observed RPM, hardware minimum, hardware maximum, observed-RPM-valid, daemon-owns-manual-control | unprivileged |
 | `GetSensors` | none | `a(isdbt)`: sparse hwmon sensor ID, sensor key, latest Celsius value, reading-valid, monotonic age in microseconds (`UINT64_MAX` when no valid sample exists) | unprivileged |
@@ -26,13 +26,13 @@ The interface is additive within an API major version. A future incompatible met
 
 | Signal | Arguments | Emission |
 |---|---|---|
-| `ThermalStateChanged` | `bss`: emergency active, health (`healthy`, `emergency`, or `sensor-unavailable`), active profile ID | only when one of those values changes; initial state is read through `GetStatus` |
+| `ThermalStateChanged` | `bss`: emergency active, health (`healthy`, `emergency`, `sensor-unavailable`, or `fan-control-fault`), active profile ID | only when one of those values changes; initial state is read through `GetStatus` |
 
 The JSON shape is preliminary and not yet declared stable. Clients should tolerate additional keys. Numeric temperatures are cached from the latest completed control-loop sensor read; absent observations are `null`, never zero.
 
 ## Current API gaps
 
-Detailed fault events, configuration reload, separate automatic-control request, and request rate limiting remain pending. `ThermalStateChanged` is limited to emergency, health, or profile transitions and requires no hardware reads; clients can fetch details through cached status/fan/sensor methods. `GetHistory` provides an in-memory ring retaining up to 60 samples; `config.history_samples` selects retention from 0 (disabled) to 60 (default). Samples are recorded by the control loop, unavailable observations remain invalid and are never encoded as zero, and D-Bus reads only this cache. History is lost on daemon restart. Named profiles are transformations of the existing validated per-model curve: `configured` and `balanced` use it unchanged; `quiet` moves the interpolated request 25% toward the discovered hardware minimum; `performance` moves it 25% toward the curve's validated upper target; and `maximum-cooling` requests the discovered hardware maximum on the next control tick. `apple-automatic` hands control back to firmware. Emergency cooling and unavailable observations still request the discovered maximum regardless of profile, and quiet mode does not override emergency policy. No RPM limits are inferred. Clients must not write sysfs directly. D-Bus is an optional integration path: losing the bus does not stop the daemon's cooling loop.
+Detailed fault events, configuration reload, separate automatic-control request, and request rate limiting remain pending. `fan-control-fault` records a failed manual acquisition, mode check, target write, or restore; a successful rollback to firmware does not erase the failed-operation diagnostic, and a later successful controlled write clears it. `ThermalStateChanged` is limited to emergency, health, or profile transitions and requires no hardware reads; clients can fetch details through cached status/fan/sensor methods. `GetHistory` provides an in-memory ring retaining up to 60 samples; `config.history_samples` selects retention from 0 (disabled) to 60 (default). Samples are recorded by the control loop, unavailable observations remain invalid and are never encoded as zero, and D-Bus reads only this cache. History is lost on daemon restart. Named profiles are transformations of the existing validated per-model curve: `configured` and `balanced` use it unchanged; `quiet` moves the interpolated request 25% toward the discovered hardware minimum; `performance` moves it 25% toward the curve's validated upper target; and `maximum-cooling` requests the discovered hardware maximum on the next control tick. `apple-automatic` hands control back to firmware. Emergency cooling and unavailable observations still request the discovered maximum regardless of profile, and quiet mode does not override emergency policy. No RPM limits are inferred. Clients must not write sysfs directly. D-Bus is an optional integration path: losing the bus does not stop the daemon's cooling loop.
 
 ## Mutation authorization and validation
 

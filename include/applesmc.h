@@ -72,6 +72,7 @@ struct applesmc
     float  temp_max;
     int    active_sensors;
     bool   emergency;
+    bool   control_fault;
     enum macfand_profile profile;
     struct thermal_sample history[THERMAL_HISTORY_CAPACITY];
     unsigned history_next;

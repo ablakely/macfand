@@ -52,7 +52,8 @@ static const char *profile_name(enum macfand_profile profile)
 void macfand_bus_publish_state(sd_bus *bus, const struct applesmc *smc)
 {
     if (!bus || !smc) return;
-    const char *health = !smc->active_sensors ? "sensor-unavailable" :
+    const char *health = smc->control_fault ? "fan-control-fault" :
+                         !smc->active_sensors ? "sensor-unavailable" :
                          smc->emergency ? "emergency" : "healthy";
     if (published_state_valid && (published_emergency != smc->emergency ||
         published_profile != smc->profile || strcmp(published_health, health)))
@@ -78,9 +79,10 @@ static int method_status(sd_bus_message *m, void *userdata, sd_bus_error *ret_er
     if (smc->active_sensors) snprintf(temp, sizeof(temp), "%.2f", smc->temp_max);
     else snprintf(temp, sizeof(temp), "null");
     int n = snprintf(json, sizeof(json),
-        "{\"fan_count\":%d,\"sensor_count\":%d,\"active_sensors\":%d,\"temperature_max_c\":%s,\"emergency\":%s,\"profile\":\"%s\"}",
+        "{\"fan_count\":%d,\"sensor_count\":%d,\"active_sensors\":%d,\"temperature_max_c\":%s,\"emergency\":%s,\"control_fault\":%s,\"profile\":\"%s\"}",
         smc->fan_cnt, smc->sensor_cnt, smc->active_sensors, temp,
         smc->emergency ? "true" : "false",
+        smc->control_fault ? "true" : "false",
         profile_name(smc->profile));
     if (n < 0 || (size_t)n >= sizeof(json)) return sd_bus_reply_method_errorf(m, "org.maccontrol.Macfand1.Error.Internal", "status formatting failed");
     return sd_bus_reply_method_return(m, "s", json);

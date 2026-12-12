@@ -21,6 +21,7 @@ static _Atomic int deferred_policy_count_public;
 static _Atomic int thermal_state_signals;
 static _Atomic int emergency_state_signals;
 static _Atomic int healthy_state_signals;
+static _Atomic int fan_fault_signals;
 static _Atomic int polkit_emergency_mode;
 static sd_bus_message *deferred_policy_calls[8];
 static int deferred_policy_count;
@@ -80,6 +81,7 @@ static int thermal_state_changed(sd_bus_message *message, void *userdata, sd_bus
     assert(health && profile);
     if (emergency && !strcmp(health, "emergency")) atomic_fetch_add(&emergency_state_signals, 1);
     if (!emergency && !strcmp(health, "healthy")) atomic_fetch_add(&healthy_state_signals, 1);
+    if (!strcmp(health, "fan-control-fault")) atomic_fetch_add(&fan_fault_signals, 1);
     atomic_fetch_add(&thermal_state_signals, 1);
     return 0;
 }
@@ -91,6 +93,8 @@ static int check_authorization(sd_bus_message *m, void *userdata, sd_bus_error *
     struct applesmc *smc = userdata;
     if (emergency_mode == 1) smc->emergency = true;
     if (emergency_mode == 2) smc->emergency = false;
+    if (emergency_mode == 3) smc->control_fault = true;
+    if (emergency_mode == 4) smc->control_fault = false;
     assert(!strcmp(sd_bus_message_get_signature(m, true), "(sa{sv})sa{ss}us"));
     atomic_fetch_add(&polkit_calls, 1);
     int delay = atomic_load(&polkit_delay_us);
@@ -175,6 +179,7 @@ int main(void)
     assert(sd_bus_message_read(reply, "s", &status) > 0);
     assert(strstr(status, "\"fan_count\":2"));
     assert(strstr(status, "\"emergency\":false"));
+    assert(strstr(status, "\"control_fault\":false"));
     sd_bus_message_unref(reply); reply = NULL;
 
     const char *methods[] = {"GetCapabilities", "GetFans", "GetSensors", "GetHistory"};
@@ -236,6 +241,32 @@ int main(void)
         if (!processed) sd_bus_wait(client, 10000);
     }
     assert(atomic_load(&healthy_state_signals) > 0);
+    int healthy_before_fan_fault = atomic_load(&healthy_state_signals);
+    atomic_store(&polkit_emergency_mode, 3);
+    assert(sd_bus_call_method(client, "org.maccontrol.Macfand1", "/org/maccontrol/Macfand1",
+        "org.maccontrol.Macfand1", "SetProfile", NULL, &reply, "s", "configured") >= 0);
+    sd_bus_message_unref(reply); reply = NULL;
+    for (int i = 0; i < 100 && !atomic_load(&fan_fault_signals); i++) {
+        int processed = sd_bus_process(client, NULL);
+        assert(processed >= 0);
+        if (!processed) sd_bus_wait(client, 10000);
+    }
+    assert(atomic_load(&fan_fault_signals) > 0);
+    assert(sd_bus_call_method(client, "org.maccontrol.Macfand1", "/org/maccontrol/Macfand1",
+        "org.maccontrol.Macfand1", "GetStatus", NULL, &reply, "") >= 0);
+    assert(sd_bus_message_read(reply, "s", &status) > 0);
+    assert(strstr(status, "\"control_fault\":true"));
+    sd_bus_message_unref(reply); reply = NULL;
+    atomic_store(&polkit_emergency_mode, 4);
+    assert(sd_bus_call_method(client, "org.maccontrol.Macfand1", "/org/maccontrol/Macfand1",
+        "org.maccontrol.Macfand1", "SetProfile", NULL, &reply, "s", "configured") >= 0);
+    sd_bus_message_unref(reply); reply = NULL;
+    for (int i = 0; i < 100 && atomic_load(&healthy_state_signals) == healthy_before_fan_fault; i++) {
+        int processed = sd_bus_process(client, NULL);
+        assert(processed >= 0);
+        if (!processed) sd_bus_wait(client, 10000);
+    }
+    assert(atomic_load(&healthy_state_signals) > healthy_before_fan_fault);
     atomic_store(&polkit_emergency_mode, 0);
     const char *named_profiles[] = {"quiet", "balanced", "performance", "maximum-cooling"};
     for (size_t i = 0; i < sizeof(named_profiles) / sizeof(named_profiles[0]); i++) {

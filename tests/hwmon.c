@@ -142,10 +142,12 @@ int main(int argc, char **argv)
     calc_fan(&smc, cfg);
     assert(smc.fans[0].speed > 4000); /* changes beyond the deadband update the curve */
     assert(set_fan(&smc, cfg) == 0);
+    assert(!smc.control_fault);
     assert(get(smc.fans[0].manual_path) == 1);
     assert(get(smc.fans[0].out_path) == smc.fans[0].speed);
     put(argv[1], modern ? "pwm1_enable" : "fan1_manual", modern ? "2\n" : "0\n");
     assert(set_fan(&smc, cfg) < 0); /* external ownership change is not overwritten */
+    assert(smc.control_fault);
     assert(!smc.fans[0].manual_owned);
     assert(get(smc.fans[0].out_path) == smc.fans[0].speed);
     put(argv[1], "temp3_input", "90000\n");
@@ -225,6 +227,7 @@ int main(int argc, char **argv)
     put(argv[1], "temp1_input", "40000\n");
     put(argv[1], "temp3_input", "45000\n");
     assert(restore_fans(&smc) == 0);
+    assert(smc.control_fault); /* restoration succeeds but retains diagnostic fault state */
     assert(get(smc.fans[0].manual_path) == (modern ? 2 : 0));
     assert(!smc.fans[0].manual_owned);
     int target_before_mode_loss = get(smc.fans[0].out_path);

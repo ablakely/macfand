@@ -70,6 +70,7 @@ int restore_fans(struct applesmc *smc)
             failed = 1;
         }
     }
+    if (failed) smc->control_fault = true;
     return failed ? -1 : 0;
 }
 
@@ -156,6 +157,7 @@ void calc_fan(struct applesmc *smc, struct mfdconfig cfg)
 int set_fan(struct applesmc *smc, struct mfdconfig cfg)
 {
     (void)cfg;
+    smc->control_fault = false;
     for (int i = 0; i < smc->fan_cnt; i++) {
         struct fan *f = &smc->fans[i];
         if (!f->manual_owned) {
@@ -183,8 +185,10 @@ int set_fan(struct applesmc *smc, struct mfdconfig cfg)
         f->last_target = f->speed;
         f->target_valid = true;
     }
+    smc->control_fault = false;
     return 0;
 fail:
+    smc->control_fault = true;
     if (restore_fans(smc) < 0)
         fprintf(stderr, "Fan control failed; one or more fans could not be returned to firmware\n");
     else
