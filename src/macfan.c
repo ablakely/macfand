@@ -347,7 +347,12 @@ int main(int argc, char *argv[])
         if (reload)
         {
             printf("Reloading...\n");
-            restore_fans(smc);
+            if (restore_fans(smc) < 0) {
+                fprintf(stderr, "Cannot reload while firmware fan control restoration has failed\n");
+                exit_status = EXIT_FAILURE;
+                running = 0;
+                break;
+            }
             /* Preserve single-instance ownership through exec. */
             char lock_value[32];
             if (lock_fd != -1) {
@@ -401,7 +406,7 @@ int main(int argc, char *argv[])
 #endif
     }
 
-    restore_fans(smc);
+    if (restore_fans(smc) < 0) exit_status = EXIT_FAILURE;
 #ifdef WITH_DBUS
     macfand_bus_close(bus);
 #endif

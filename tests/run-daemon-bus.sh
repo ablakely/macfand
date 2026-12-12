@@ -155,8 +155,34 @@ until call_version 2>/dev/null; do
     sleep 0.05; i=$((i+1))
 done
 
+# Failed firmware-mode restoration on reload must stop rather than exec a new
+# controller. The fixture directory makes the control-mode write fail.
+mv "$hw/hwmon0/pwm1_enable" "$tmp/pwm1_enable.saved"
+mkdir "$hw/hwmon0/pwm1_enable"
+kill -HUP "$daemonpid"
+if wait "$daemonpid"; then
+    echo 'daemon unexpectedly reloaded after firmware-mode restoration failed' >&2
+    exit 1
+fi
+daemonpid=
+grep -q 'Cannot reload while firmware fan control restoration has failed' "$tmp/macfand.log"
+[ ! -e "$tmp/macfand.pid" ]
+rmdir "$hw/hwmon0/pwm1_enable"
+mv "$tmp/pwm1_enable.saved" "$hw/hwmon0/pwm1_enable"
+[ "$(cat "$hw/hwmon0/pwm1_enable")" = 1 ]
+# Simulate firmware resuming control after process exit.
+printf '2\n' > "$hw/hwmon0/pwm1_enable"
+
 # Invalid HUP reload must relinquish hardware back to firmware and release the
 # lock before exiting; it must not leave the old configuration running.
+DBUS_SYSTEM_BUS_ADDRESS="unix:path=$tmp/bus" "$tmp/macfand-test" -n -d >"$tmp/macfand.log" 2>&1 &
+daemonpid=$!
+i=0
+until call_version 2>/dev/null; do
+    kill -0 "$daemonpid"
+    [ "$i" -lt 100 ] || { cat "$tmp/macfand.log" >&2; exit 1; }
+    sleep 0.05; i=$((i+1))
+done
 printf 'not a valid config {' > "$tmp/macfand.conf"
 kill -HUP "$daemonpid"
 wait "$daemonpid" || true

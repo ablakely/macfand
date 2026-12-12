@@ -18,6 +18,11 @@ grep -q '^Type=simple$' "$root/usr/lib/systemd/system/macfand.service"
 grep -q '^ExecReload=/usr/bin/kill -HUP \$MAINPID$' "$root/usr/lib/systemd/system/macfand.service"
 grep -q '^Restart=on-failure$' "$root/usr/lib/systemd/system/macfand.service"
 grep -q '^RestartPreventExitStatus=75$' "$root/usr/lib/systemd/system/macfand.service"
+if command -v systemd-analyze >/dev/null 2>&1; then
+    install -Dm755 /usr/bin/kill "$root/usr/bin/kill"
+    systemd-analyze verify --man=no --root="$root" \
+        "$root/usr/lib/systemd/system/macfand.service"
+fi
 
 make DESTDIR="$tmp/root" uninstall
 [ ! -e "$root/usr/bin/macfand" ]
