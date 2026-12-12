@@ -2,7 +2,7 @@
 
 ## Current checkpoint
 
-Branch: `dev-applesmc-hwmon-safety`; checkpoint `971b2ef` is pushed. Current working changes expand the client/service ownership contracts and repository bootstrap plans. `master` is unchanged.
+Branch: `dev-applesmc-hwmon-safety`; checkpoint `d6d6534` is pushed. Current working changes add the pre-authorization physical qualification and rollback procedure. `master` is unchanged.
 
 **Safety boundary:** qualification is synthetic only. `mbpfan` remains the physical fan controller. Macfand has not been started against real fan sysfs, no kernel/firmware/boot state was changed, and Radeon power was not touched.
 
@@ -34,7 +34,7 @@ The private daemon fixture also sends SIGHUP during active control, confirms D-B
 
 **Packaging:** PKGBUILD syntax, policy XML parsing, default/no-D-Bus staged `/usr` installs and uninstall are checked under temporary DESTDIR by `tests/run-install.sh`. It verifies the executable, `/etc/macfand.conf`, systemd unit type, ExecStart, HUP reload, restart behavior, machine profiles, and Polkit action; uninstall removes package-owned executable/unit/policy while preserving config and profiles. No host package files were installed or systemd units activated. Profile path is `/usr/share/macfand/machines`; AUR backup behavior is preserved. The Makefile source-install default is now `/usr` rather than `/usr/local`.
 
-**Remaining qualification limits:** physical fan bounds/thermal response, actual Polkit desktop authorization, authorization timeout and eight-request saturation, precise control-loop jitter across repeated periods, complete sysfs permission/error emulation, and SIGKILL/power-loss restoration cannot be qualified by current fixtures. The physical procedure remains separately authorized work.
+**Remaining qualification limits:** physical fan bounds/thermal response, actual Polkit desktop authorization, authorization timeout and eight-request saturation, precise control-loop jitter across repeated periods, complete sysfs permission/error emulation, and SIGKILL/power-loss restoration cannot be qualified by current fixtures. [The physical qualification procedure](docs/physical-qualification.md) is prepared; actual activation still needs separate approval.
 
 ## Issue review
 
