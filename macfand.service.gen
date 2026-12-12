@@ -1,7 +1,7 @@
 #!/bin/sh
 
 if [ -z "$PREFIX" ] ; then
-  export PREFIX="/usr/local"
+  export PREFIX="/usr"
 fi
 
 sed -e "s!{{PREFIX}}!$PREFIX!g" <<__EOF__

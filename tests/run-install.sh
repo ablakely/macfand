@@ -13,6 +13,12 @@ root="$tmp/root"
 [ -f "$root/usr/share/macfand/machines/macpro5,1.conf" ]
 [ -f "$root/usr/lib/systemd/system/macfand.service" ]
 [ -f "$root/usr/share/polkit-1/actions/org.maccontrol.macfand.policy" ]
+env -u PREFIX sh macfand.service.gen > "$tmp/default-prefix.service"
+grep -q '^ExecStart=/usr/bin/macfand -n -d$' "$tmp/default-prefix.service"
+if grep -q '/usr/local' "$tmp/default-prefix.service"; then
+    echo 'service generator unexpectedly defaults to /usr/local' >&2
+    exit 1
+fi
 grep -q '^ExecStart=/usr/bin/macfand -n -d$' "$root/usr/lib/systemd/system/macfand.service"
 grep -q '^Type=simple$' "$root/usr/lib/systemd/system/macfand.service"
 grep -q '^ExecReload=/usr/bin/kill -HUP \$MAINPID$' "$root/usr/lib/systemd/system/macfand.service"
