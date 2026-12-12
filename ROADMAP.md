@@ -2,7 +2,7 @@
 
 ## Current checkpoint
 
-Branch: `dev-applesmc-hwmon-safety`; checkpoint `97dd93d` is pushed. Current working changes add read-only DMI model detection and expose detected model separately from configured fan profile in D-Bus status. `master` is unchanged.
+Branch: `dev-applesmc-hwmon-safety`; checkpoint `f167266` is pushed. Current working changes clarify default D-Bus build dependencies and the standalone no-D-Bus build command. `master` is unchanged.
 
 **Safety boundary:** qualification is synthetic only. `mbpfan` remains the physical fan controller. Macfand has not been started against real fan sysfs, no kernel/firmware/boot state was changed, and Radeon power was not touched.
 

@@ -22,6 +22,17 @@ See [Compatibility.md](https://github.com/ablakely/macfand/blob/master/Compatibi
 ## libconfig
 macfand requires [libconfig](http://hyperrealm.github.io/libconfig/) which is available on many distrobutions.
 
+## Optional D-Bus support
+
+The default build also enables the `org.maccontrol.Macfand1` system-bus interface and requires the systemd development headers/library plus `pkg-config`. To build the standalone headless daemon without the D-Bus dependency, use:
+
+```sh
+make clean
+make WITH_DBUS=0
+```
+
+When built with D-Bus, read-only status remains available without Polkit. Profile changes require the installed Polkit action and an authorized request. macfand continues cooling if the system bus, Polkit, or a client is unavailable.
+
 ### Debian / Ubuntu / Mint / Elementary OS / MX / Pop!_OS / Zorin
 
     sudo apt-get install libconfig-dev
