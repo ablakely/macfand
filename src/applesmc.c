@@ -34,13 +34,21 @@ static int path_join(char *out, size_t size, const char *base, const char *name)
 
 static int read_int(const char *path, int *out)
 {
-    FILE *fp = fopen(path, "r");
     char buf[64], *end;
+    size_t used = 0;
     long val;
-    if (!fp) return 0;
-    int ok = fgets(buf, sizeof(buf), fp) != NULL;
-    fclose(fp);
-    if (!ok) return 0;
+    int fd = open(path, O_RDONLY | O_CLOEXEC);
+    if (fd < 0) return 0;
+    while (used < sizeof(buf) - 1) {
+        ssize_t n = read(fd, buf + used, sizeof(buf) - 1 - used);
+        if (n < 0 && errno == EINTR) continue;
+        if (n < 0) { close(fd); return 0; }
+        if (n == 0) break;
+        used += (size_t)n;
+    }
+    int close_error = close(fd);
+    if (!used || used == sizeof(buf) - 1 || close_error) return 0;
+    buf[used] = 0;
     errno = 0;
     val = strtol(buf, &end, 10);
     if (end == buf || errno || val < INT_MIN || val > INT_MAX) return 0;

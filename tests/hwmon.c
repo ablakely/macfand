@@ -12,7 +12,29 @@
 
 static int inject_short_write;
 static int inject_eintr_write;
+static int inject_eintr_read;
+static int inject_short_read;
+static int inject_read_error;
 ssize_t __real_write(int fd, const void *buffer, size_t length);
+ssize_t __real_read(int fd, void *buffer, size_t length);
+ssize_t __wrap_read(int fd, void *buffer, size_t length)
+{
+    if (inject_eintr_read) {
+        inject_eintr_read = 0;
+        errno = EINTR;
+        return -1;
+    }
+    if (inject_read_error) {
+        inject_read_error = 0;
+        errno = EIO;
+        return -1;
+    }
+    if (inject_short_read && length > 1) {
+        inject_short_read = 0;
+        return __real_read(fd, buffer, 1);
+    }
+    return __real_read(fd, buffer, length);
+}
 ssize_t __wrap_write(int fd, const void *buffer, size_t length)
 {
     if (inject_eintr_write && length > 2) {
@@ -77,6 +99,18 @@ int main(int argc, char **argv)
     assert(gpu_sensor && gpu_sensor->valid && gpu_sensor->last_valid_usec > 0);
     uint64_t last_good_gpu_sample = gpu_sensor->last_valid_usec;
     assert(fabsf(smc.fans[0].sensor_avg - 65) < .01);
+    inject_eintr_read = 1;
+    read_sensors(&smc, cfg);
+    assert(!inject_eintr_read && smc.active_sensors == 2); /* EINTR retries the sample read */
+    inject_short_read = 1;
+    read_sensors(&smc, cfg);
+    assert(!inject_short_read && smc.active_sensors == 2); /* short chunks are accumulated */
+    inject_read_error = 1;
+    read_sensors(&smc, cfg);
+    assert(!inject_read_error && smc.active_sensors == 1);
+    calc_fan(&smc, cfg);
+    assert(smc.emergency && smc.fans[0].speed == smc.fans[0].max_rpm); /* EIO fails hot */
+    read_sensors(&smc, cfg); /* sensor recovers on the next pass */
     calc_fan(&smc, cfg);
     assert(smc.fans[0].speed == 4000);
     assert(!smc.emergency);

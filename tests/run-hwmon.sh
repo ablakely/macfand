@@ -7,7 +7,7 @@ mkdir -p "$tmp/hwmon"
 cc -std=gnu99 -Wall -Wextra ${CFLAGS:-} -Iinclude \
     "-DHWMON_DIR=\"$tmp/hwmon\"" \
     tests/hwmon.c src/applesmc.c src/control.c src/util.c -lm ${LDFLAGS:-} \
-    -Wl,--wrap=write -o "$tmp/test"
+    -Wl,--wrap=write -Wl,--wrap=read -o "$tmp/test"
 
 for abi in legacy modern; do
     mkdir -p "$tmp/hwmon/hwmon0" "$tmp/hwmon/hwmon1/device"
