@@ -313,6 +313,24 @@ int main(void)
     assert(sd_bus_message_exit_container(reply) > 0);
     assert(sd_bus_message_exit_container(reply) > 0);
     sd_bus_message_unref(reply); reply = NULL;
+    uint64_t saved_tach_time = fans[0].actual_last_valid_usec;
+    fans[0].actual_last_valid_usec = 0; /* valid current read, but no usable monotonic timestamp */
+    assert(sd_bus_call_method(client, "org.maccontrol.Macfand1", "/org/maccontrol/Macfand1",
+        "org.maccontrol.Macfand1", "GetFanTelemetry", NULL, &reply, "") >= 0);
+    assert(sd_bus_message_enter_container(reply, 'a', "(iibt)") > 0);
+    assert(sd_bus_message_enter_container(reply, 'r', "iibt") > 0);
+    assert(sd_bus_message_read(reply, "iibt", &telemetry_id, &telemetry_rpm,
+                               &telemetry_valid, &telemetry_age) > 0);
+    assert(telemetry_id == 1 && telemetry_valid && telemetry_age == UINT64_MAX);
+    assert(sd_bus_message_exit_container(reply) > 0);
+    assert(sd_bus_message_enter_container(reply, 'r', "iibt") > 0);
+    assert(sd_bus_message_read(reply, "iibt", &telemetry_id, &telemetry_rpm,
+                               &telemetry_valid, &telemetry_age) > 0);
+    assert(telemetry_id == 2 && !telemetry_valid && telemetry_age == UINT64_MAX);
+    assert(sd_bus_message_exit_container(reply) > 0);
+    assert(sd_bus_message_exit_container(reply) > 0);
+    sd_bus_message_unref(reply); reply = NULL;
+    fans[0].actual_last_valid_usec = saved_tach_time;
     assert(sd_bus_call_method(client, "org.maccontrol.Macfand1", "/org/maccontrol/Macfand1",
         "org.maccontrol.Macfand1", "GetFanSensors", NULL, &reply, "") >= 0);
     assert(sd_bus_message_enter_container(reply, 'a', "(isb)") > 0);
@@ -631,6 +649,26 @@ int main(void)
     assert(sd_bus_message_read(reply, "isdbt", &sensor_id, &sensor_key, &temperature, &valid, &age) > 0);
     assert(sensor_id == 4 && !valid && isnan(temperature) && age == UINT64_MAX);
     /* never-valid sensor is unavailable, not zero degrees */
+    sd_bus_message_unref(reply); reply = NULL;
+    uint64_t saved_sensor_time = sensors[0].last_valid_usec;
+    sensors[0].last_valid_usec = 0;
+    assert(sd_bus_call_method(client, "org.maccontrol.Macfand1", "/org/maccontrol/Macfand1",
+        "org.maccontrol.Macfand1", "GetSensors", NULL, &reply, "") >= 0);
+    assert(sd_bus_message_enter_container(reply, 'a', "(isdbt)") > 0);
+    assert(sd_bus_message_enter_container(reply, 'r', "isdbt") > 0);
+    assert(sd_bus_message_read(reply, "isdbt", &sensor_id, &sensor_key, &temperature, &valid, &age) > 0);
+    assert(sensor_id == 1 && valid && temperature == 61.5 && age == UINT64_MAX);
+    assert(sd_bus_message_exit_container(reply) > 0);
+    assert(sd_bus_message_enter_container(reply, 'r', "isdbt") > 0);
+    assert(sd_bus_message_read(reply, "isdbt", &sensor_id, &sensor_key, &temperature, &valid, &age) > 0);
+    assert(sensor_id == 3 && !valid && isnan(temperature) && age > 0 && age < UINT64_MAX);
+    assert(sd_bus_message_exit_container(reply) > 0);
+    assert(sd_bus_message_enter_container(reply, 'r', "isdbt") > 0);
+    assert(sd_bus_message_read(reply, "isdbt", &sensor_id, &sensor_key, &temperature, &valid, &age) > 0);
+    assert(sensor_id == 4 && !valid && isnan(temperature) && age == UINT64_MAX);
+    assert(sd_bus_message_exit_container(reply) > 0);
+    assert(sd_bus_message_exit_container(reply) > 0);
+    sensors[0].last_valid_usec = saved_sensor_time;
     sd_bus_message_unref(reply); reply = NULL;
     assert(sd_bus_call_method(client, "org.maccontrol.Macfand1", "/org/maccontrol/Macfand1",
         "org.maccontrol.Macfand1", "GetHistory", NULL, &reply, "") >= 0);
