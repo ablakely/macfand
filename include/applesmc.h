@@ -10,6 +10,7 @@
 
 
 #include <limits.h>
+#include <stddef.h>
 #include <stdint.h>
 #include "config.h"
 #define THERMAL_HISTORY_CAPACITY MAX_HISTORY_SAMPLES
@@ -66,6 +67,8 @@ enum macfand_profile
 struct applesmc
 {
     char   path[PATH_MAX];
+    char   detected_model_id[64];
+    char   profile_model_id[32];
     int    sensor_cnt;
     int    fan_cnt;
     float  temp_avg;
@@ -85,6 +88,7 @@ struct applesmc
 };
 
 int countFans(char *basePath);
+int detect_apple_model(char *model_id, size_t model_id_size);
 int find_applesmc(struct applesmc *smc);
 int scan_sensors(struct applesmc *smc, struct mfdconfig cfg);
 void read_sensors(struct applesmc *smc, struct mfdconfig cfg);

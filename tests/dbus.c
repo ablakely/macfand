@@ -148,6 +148,7 @@ int main(void)
         {.id=3,.valid=false,.value=NAN,.last_valid_usec=1}, {.id=4,.valid=false,.value=NAN}};
     strcpy(sensors[0].key, "TCXC"); strcpy(sensors[1].key, "TG0D");
     struct applesmc smc = { .fan_cnt=2, .sensor_cnt=3, .active_sensors=1, .temp_max=61.5f,
+                            .detected_model_id="MacBookPro11,5", .profile_model_id="macbookpro11,5",
                             .fans=fans, .sensors=sensors };
     smc.history_count = smc.history_next = 2;
     smc.history_capacity = THERMAL_HISTORY_CAPACITY;
@@ -180,6 +181,8 @@ int main(void)
     assert(strstr(status, "\"fan_count\":2"));
     assert(strstr(status, "\"emergency\":false"));
     assert(strstr(status, "\"control_fault\":false"));
+    assert(strstr(status, "\"model_id\":\"MacBookPro11,5\""));
+    assert(strstr(status, "\"profile_model_id\":\"macbookpro11,5\""));
     sd_bus_message_unref(reply); reply = NULL;
 
     const char *methods[] = {"GetCapabilities", "GetFans", "GetSensors", "GetHistory"};

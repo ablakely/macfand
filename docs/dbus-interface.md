@@ -14,7 +14,7 @@ The interface is additive within an API major version. A future incompatible met
 | Method | Input | Output | Access |
 |---|---|---|---|
 | `GetVersion` | none | `ss`: daemon version, API version | unprivileged |
-| `GetStatus` | none | `s`: JSON object containing fan count, sensor count, active sensor count, maximum temperature in Celsius or `null`, emergency state, fan-control fault state, and active profile identifier | unprivileged |
+| `GetStatus` | none | `s`: JSON object containing detected Apple `model_id` (or `null`), configured `profile_model_id`, fan/sensor counts, active sensor count, maximum temperature in Celsius or `null`, emergency state, fan-control fault state, and active profile identifier | unprivileged |
 | `GetCapabilities` | none | `as`: supported capability identifiers | unprivileged |
 | `GetFans` | none | `a(iiiiibb)`: fan ID, requested target, observed RPM, hardware minimum, hardware maximum, observed-RPM-valid, daemon-owns-manual-control | unprivileged |
 | `GetSensors` | none | `a(isdbt)`: sparse hwmon sensor ID, sensor key, latest Celsius value, reading-valid, monotonic age in microseconds (`UINT64_MAX` when no valid sample exists) | unprivileged |
@@ -28,7 +28,7 @@ The interface is additive within an API major version. A future incompatible met
 |---|---|---|
 | `ThermalStateChanged` | `bss`: emergency active, health (`healthy`, `emergency`, `sensor-unavailable`, or `fan-control-fault`), active profile ID | only when one of those values changes; initial state is read through `GetStatus` |
 
-The JSON shape is preliminary and not yet declared stable. Clients should tolerate additional keys. Numeric temperatures are cached from the latest completed control-loop sensor read; absent observations are `null`, never zero.
+The JSON shape is preliminary and not yet declared stable. Clients should tolerate additional keys. `model_id` is populated only when read-only DMI vendor and product strings identify an Apple model; `profile_model_id` identifies the configured profile used for control and may differ. Numeric temperatures are cached from the latest completed control-loop sensor read; absent observations are `null`, never zero.
 
 ## Current API gaps
 

@@ -75,12 +75,16 @@ static int method_status(sd_bus_message *m, void *userdata, sd_bus_error *ret_er
 {
     (void)ret_error;
     const struct applesmc *smc = userdata;
-    char json[256], temp[32];
+    char json[512], temp[32], model[72];
     if (smc->active_sensors) snprintf(temp, sizeof(temp), "%.2f", smc->temp_max);
     else snprintf(temp, sizeof(temp), "null");
+    if (smc->detected_model_id[0])
+        snprintf(model, sizeof(model), "\"%s\"", smc->detected_model_id);
+    else
+        snprintf(model, sizeof(model), "null");
     int n = snprintf(json, sizeof(json),
-        "{\"fan_count\":%d,\"sensor_count\":%d,\"active_sensors\":%d,\"temperature_max_c\":%s,\"emergency\":%s,\"control_fault\":%s,\"profile\":\"%s\"}",
-        smc->fan_cnt, smc->sensor_cnt, smc->active_sensors, temp,
+        "{\"model_id\":%s,\"profile_model_id\":\"%s\",\"fan_count\":%d,\"sensor_count\":%d,\"active_sensors\":%d,\"temperature_max_c\":%s,\"emergency\":%s,\"control_fault\":%s,\"profile\":\"%s\"}",
+        model, smc->profile_model_id, smc->fan_cnt, smc->sensor_cnt, smc->active_sensors, temp,
         smc->emergency ? "true" : "false",
         smc->control_fault ? "true" : "false",
         profile_name(smc->profile));

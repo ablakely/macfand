@@ -26,6 +26,13 @@
 #include <ctype.h>
 #include <time.h>
 
+#ifndef DMI_SYS_VENDOR_FILE
+#define DMI_SYS_VENDOR_FILE "/sys/class/dmi/id/sys_vendor"
+#endif
+#ifndef DMI_PRODUCT_NAME_FILE
+#define DMI_PRODUCT_NAME_FILE "/sys/class/dmi/id/product_name"
+#endif
+
 static int path_join(char *out, size_t size, const char *base, const char *name)
 {
     int n = snprintf(out, size, "%s/%s", base, name);
@@ -86,6 +93,45 @@ int countFans(char *basePath)
         if (attr(path, basePath, "fan%d_min", i) && access(path, R_OK) == 0)
             count++;
     return count;
+}
+
+static int read_dmi_line(const char *path, char *out, size_t size)
+{
+    FILE *fp = fopen(path, "r");
+    if (!fp) return 0;
+    int ok = fgets(out, size, fp) != NULL;
+    if (ok && !strchr(out, '\n') && !strchr(out, '\r') && !feof(fp)) ok = 0;
+    if (fclose(fp)) ok = 0;
+    if (!ok) return 0;
+    size_t len = strcspn(out, "\r\n");
+    out[len] = '\0';
+    return len > 0;
+}
+
+int detect_apple_model(char *model_id, size_t model_id_size)
+{
+    static const char *const prefixes[] = {
+        "MacBookPro", "MacBookAir", "MacBook", "Macmini", "MacPro", "iMacPro", "iMac", "Xserve"
+    };
+    char vendor[64], product[64];
+    if (!model_id || model_id_size == 0) return 0;
+    model_id[0] = '\0';
+    if (!read_dmi_line(DMI_SYS_VENDOR_FILE, vendor, sizeof(vendor)) ||
+        !read_dmi_line(DMI_PRODUCT_NAME_FILE, product, sizeof(product))) return 0;
+    if (strcmp(vendor, "Apple Inc.") && strcmp(vendor, "Apple Computer, Inc.")) return 0;
+    bool recognized = false;
+    for (size_t i = 0; i < sizeof(prefixes) / sizeof(prefixes[0]); i++)
+        if (!strncmp(product, prefixes[i], strlen(prefixes[i]))) recognized = true;
+    if (!recognized) return 0;
+    for (const unsigned char *p = (const unsigned char *)product; *p; p++)
+        if (!((*p >= 'a' && *p <= 'z') || (*p >= 'A' && *p <= 'Z') ||
+              (*p >= '0' && *p <= '9') || *p == ',' || *p == '.' ||
+              *p == '_' || *p == '-')) return 0;
+    if (strlcpy(model_id, product, model_id_size) >= model_id_size) {
+        model_id[0] = '\0';
+        return 0;
+    }
+    return 1;
 }
 
 int find_applesmc(struct applesmc *smc)

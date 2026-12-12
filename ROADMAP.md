@@ -2,13 +2,15 @@
 
 ## Current checkpoint
 
-Branch: `dev-applesmc-hwmon-safety`; checkpoint `d6d6534` is pushed. Current working changes add the pre-authorization physical qualification and rollback procedure. `master` is unchanged.
+Branch: `dev-applesmc-hwmon-safety`; checkpoint `97dd93d` is pushed. Current working changes add read-only DMI model detection and expose detected model separately from configured fan profile in D-Bus status. `master` is unchanged.
 
 **Safety boundary:** qualification is synthetic only. `mbpfan` remains the physical fan controller. Macfand has not been started against real fan sysfs, no kernel/firmware/boot state was changed, and Radeon power was not touched.
 
 **Builds:** clean D-Bus-enabled `make` and optional `make WITH_DBUS=0` pass warning-free; GCC `-fanalyzer` reports no findings in control, D-Bus, discovery, and config sources. Profile/config (including allocation failure), discovery-failure, hwmon, private D-Bus (including short authorization timeout), and daemon/bus restart/deadline suites pass normally. Profile/config, hwmon, D-Bus, and daemon restart/deadline tests pass ASan/UBSan (`ASAN_OPTIONS=detect_leaks=0`). LeakSanitizer is disabled because it faults in this host environment. `cppcheck`, `clang`, and `scan-build` are not installed.
 
 **Profile/config coverage:** missing, malformed, empty and unsupported profiles; path traversal; long paths/strings; oversized fan/sensor lists; invalid top-level config; MacPro5,1 profile behavior; and thermal-history retention defaults, explicit disable, bounded count and invalid-value fallback. Failure paths return errors and clean profile/discovery allocations.
+
+Read-only model detection requires Apple DMI vendor data and a recognized product-family string; absent, malformed, non-Apple, or overlong values remain unavailable. `GetStatus` exposes DMI `model_id` separately from the configured `profile_model_id`; synthetic DMI fixtures and private-bus status assertions pass normally and under ASan/UBSan.
 
 Top-level config parse failures now return an invalid `mfdconfig` result rather than terminating inside the parser. Foreground startup rejects it, cleans the owned PID lock, and returns failure. The synthetic daemon fixture verifies malformed config, missing profile, and no-sensor startup rejection all remove the PID file; tests run normally and under ASan/UBSan. Allocation failure of either startup object exits before instance lock acquisition, and each injected failure is exercised by the same synthetic fixture.
 

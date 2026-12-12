@@ -229,6 +229,9 @@ int main(int argc, char *argv[])
         cleanup_startup();
         return EXIT_FAILURE;
     }
+    strlcpy(smc->profile_model_id, cf.modelID, sizeof(smc->profile_model_id));
+    if (!detect_apple_model(smc->detected_model_id, sizeof(smc->detected_model_id)))
+        smc->detected_model_id[0] = '\0';
     smc->defaults = cf.profile->defaultcfg;
 
     if (find_applesmc(smc) < 0 || scan_sensors(smc, cf) < 0) {
