@@ -115,6 +115,26 @@ int main(int argc, char **argv)
     assert(smc.fans[0].actual_last_valid_usec == last_good_rpm_sample);
     put(argv[1], "fan1_input", "2000\n");
     read_sensors(&smc, cfg);
+    put(argv[1], "temp5_label", "TCXC\n");
+    put(argv[1], "temp5_input", "70000\n");
+    assert(scan_sensors(&smc, cfg) == 0);
+    read_sensors(&smc, cfg);
+    assert(smc.sensor_cnt == 4 && fabsf(smc.fans[0].sensor_avg - 70) < .01f);
+    put(argv[1], "temp5_input", "-127000\n");
+    read_sensors(&smc, cfg);
+    assert(!smc.fans[0].sensor_key_valid[0] && isnan(smc.fans[0].sensor_avg));
+    calc_fan(&smc, cfg);
+    assert(smc.emergency && smc.fans[0].speed == smc.fans[0].max_rpm);
+    put(argv[1], "temp5_input", "70000\n");
+    char duplicate_label[PATH_MAX], duplicate_input[PATH_MAX];
+    snprintf(duplicate_label, sizeof(duplicate_label), "%s/temp5_label", argv[1]);
+    snprintf(duplicate_input, sizeof(duplicate_input), "%s/temp5_input", argv[1]);
+    assert(unlink(duplicate_label) == 0 && unlink(duplicate_input) == 0);
+    assert(scan_sensors(&smc, cfg) == 0);
+    read_sensors(&smc, cfg);
+    assert(smc.sensor_cnt == 3 && fabsf(smc.fans[0].sensor_avg - 65) < .01f);
+    calc_fan(&smc, cfg);
+    assert(!smc.emergency);
     struct sensor *gpu_sensor = NULL;
     for (int i = 0; i < smc.sensor_cnt; i++)
         if (!strcmp(smc.sensors[i].key, "TG0D")) gpu_sensor = &smc.sensors[i];

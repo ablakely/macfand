@@ -294,16 +294,20 @@ void read_sensors(struct applesmc *smc, struct mfdconfig cfg)
         for (int j = 0; j < group_count; j++) {
             strlcpy(smc->fans[i].sensor_keys[j], c->sensors[j],
                     sizeof(smc->fans[i].sensor_keys[j]));
+            int found = 0, all_valid = 1;
             for (int k = 0; k < smc->sensor_cnt; k++) {
                 struct sensor *s = &smc->sensors[k];
                 if (!strcmp(c->sensors[j], s->key)) {
-                    if (s->valid) {
-                        smc->fans[i].sensor_key_valid[j] = true;
-                        if (!isfinite(peak) || s->value > peak) peak = s->value;
-                        matched++;
-                    }
-                    break;
+                    found = 1;
+                    if (!s->valid) all_valid = 0;
+                    else if (!isfinite(peak) || s->value > peak) peak = s->value;
                 }
+            }
+            /* Duplicate labels are one logical key: use the hottest sample,
+             * but fail hot if any duplicate observation is unavailable. */
+            if (found && all_valid) {
+                smc->fans[i].sensor_key_valid[j] = true;
+                matched++;
             }
         }
         /* Missing required targets must not silently reduce cooling. */
