@@ -1,0 +1,25 @@
+#!/bin/sh
+set -eu
+cd "$(dirname "$0")/.."
+tmp=$(mktemp -d)
+trap 'rm -rf "$tmp"' EXIT HUP INT TERM
+
+make clean
+make -j2
+make DESTDIR="$tmp/root" install
+root="$tmp/root"
+[ -x "$root/usr/bin/macfand" ]
+[ -f "$root/etc/macfand.conf" ]
+[ -f "$root/usr/share/macfand/machines/macpro5,1.conf" ]
+[ -f "$root/usr/lib/systemd/system/macfand.service" ]
+[ -f "$root/usr/share/polkit-1/actions/org.maccontrol.macfand.policy" ]
+grep -q '^ExecStart=/usr/bin/macfand -n -d$' "$root/usr/lib/systemd/system/macfand.service"
+
+make DESTDIR="$tmp/root" uninstall
+[ ! -e "$root/usr/bin/macfand" ]
+[ ! -e "$root/usr/lib/systemd/system/macfand.service" ]
+[ ! -e "$root/usr/share/polkit-1/actions/org.maccontrol.macfand.policy" ]
+# Configuration and model profiles are deliberately preserved on uninstall.
+[ -f "$root/etc/macfand.conf" ]
+[ -f "$root/usr/share/macfand/machines/macpro5,1.conf" ]
+echo 'staged install/uninstall tests PASS'

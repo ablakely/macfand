@@ -2,7 +2,7 @@
 
 ## Current checkpoint
 
-Branch: `dev-applesmc-hwmon-safety`; checkpoint `46cd6c3` is pushed. Current working changes route normal daemon shutdown through common owned-state cleanup; synthetic lifecycle and sanitizer tests pass. `master` is unchanged.
+Branch: `dev-applesmc-hwmon-safety`; checkpoint `38cfd22` is pushed. Current working changes default source installs to `/usr` and add an automated staged install/uninstall check. `master` is unchanged.
 
 **Safety boundary:** qualification is synthetic only. `mbpfan` remains the physical fan controller. Macfand has not been started against real fan sysfs, no kernel/firmware/boot state was changed, and Radeon power was not touched.
 
@@ -32,7 +32,7 @@ The private daemon fixture also sends SIGHUP during active control, confirms D-B
 
 `GetHistory` reads an in-memory ring with a hard 60-sample maximum; config controls retention (0 disables it). Samples are added once per control calculation and returned oldest first. Synthetic tests verify valid/invalid values, emergency state, ring wraparound, configured retention and invalid retention fallback. History is volatile.
 
-**Packaging:** PKGBUILD syntax, policy XML parsing, default/no-D-Bus staged `/usr` installs and uninstall were checked under temporary DESTDIR. The latest default staged install also verified the binary, `/etc/macfand.conf`, systemd unit, machine profiles, and Polkit action, then removed generated files. No host package files were installed. Profile path is `/usr/share/macfand/machines`; config backup behavior is preserved.
+**Packaging:** PKGBUILD syntax, policy XML parsing, default/no-D-Bus staged `/usr` installs and uninstall are checked under temporary DESTDIR by `tests/run-install.sh`. It verifies the executable, `/etc/macfand.conf`, systemd unit path and ExecStart, machine profiles, and Polkit action; uninstall removes package-owned executable/unit/policy while preserving config and profiles. No host package files were installed. Profile path is `/usr/share/macfand/machines`; AUR backup behavior is preserved. The Makefile source-install default is now `/usr` rather than `/usr/local`.
 
 **Remaining qualification limits:** physical fan bounds/thermal response, actual Polkit desktop authorization, authorization timeout and eight-request saturation, precise control-loop jitter across repeated periods, complete sysfs permission/error emulation, and SIGKILL/power-loss restoration cannot be qualified by current fixtures. The physical procedure remains separately authorized work.
 
@@ -98,6 +98,6 @@ Preserve `macfand-git`; audit PKGBUILD backup behavior, standard `/usr` paths, s
 
 ## Next tasks
 
-1. Add control-policy ramp-up configuration coverage for default-zero and invalid-value behavior, and verify staged package configuration documentation.
+1. Review configuration upgrade preservation and systemd unit restart behavior against the AUR package and staged install test.
 2. Keep the no-grace policy for missing/stale configured sensors: retaining old data would delay cooling after a sensor disappears, while the current pass immediately commands validated hardware maximum. Revisit only with concrete hardware evidence.
-3. Continue systemd/package upgrade qualification and detailed D-Bus event/health coverage, then advance MacControl integration contracts.
+3. Continue D-Bus authorization/input-boundary work, then advance MacControl integration contracts.

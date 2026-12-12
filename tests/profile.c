@@ -66,6 +66,20 @@ int main(int argc, char **argv)
         free(cfg.modelID);
         return 0;
     }
+    if (!strcmp(argv[2], "rampupbad")) {
+        struct mfdconfig parsed = read_cfg(cfg, argv[1]);
+        assert(parsed.valid && parsed.rampup_step == 0);
+        free(cfg.modelID);
+        return 0;
+    }
+    if (!strcmp(argv[2], "configdefaults")) {
+        struct mfdconfig parsed = read_cfg(cfg, argv[1]);
+        assert(parsed.valid);
+        assert(parsed.pollingInterval == 5 && parsed.rampup_step == 0);
+        assert(parsed.history_samples == MAX_HISTORY_SAMPLES);
+        free(cfg.modelID);
+        return 0;
+    }
     if (!strcmp(argv[2], "alloc-profile")) {
         test_fail_calloc_on(1);
         assert(!read_profile(cfg, "macpro5,1"));

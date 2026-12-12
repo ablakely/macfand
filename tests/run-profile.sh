@@ -11,6 +11,7 @@ printf 'not a valid config {' > "$tmp/profiles/macfand-bad.conf"
 printf 'config: { temp_hysteresis = 99; };\n' > "$tmp/profiles/macfand-hysteresis.conf"
 printf 'config: { history_samples = 99; };\n' > "$tmp/profiles/macfand-historybad.conf"
 printf 'config: { history_samples = 0; };\n' > "$tmp/profiles/macfand-historyzero.conf"
+printf 'config: { rampup_step = -1; };\n' > "$tmp/profiles/macfand-rampupbad.conf"
 cat > "$tmp/profiles/macfand.conf" <<'EOF'
     config: { polling_interval = 0; rampdown_deadband = 100; rampdown_step = 250; rampup_step = 100; temp_hysteresis = 1; history_samples = 12; fan_ctrl = ({ fan_sensors = (
 "ABCDEFGHIJKLMNOPQRSTUVWX", "A", "B", "C", "D", "E", "F", "G", "H", "I", "J", "K"); }); };
@@ -33,6 +34,8 @@ for model in missing malformed empty unsupported traversal; do "$tmp/profile-tes
 "$tmp/profile-test" "$tmp/profiles/macfand-hysteresis.conf" confighyst
 "$tmp/profile-test" "$tmp/profiles/macfand-historybad.conf" historybad
 "$tmp/profile-test" "$tmp/profiles/macfand-historyzero.conf" historyzero
+"$tmp/profile-test" "$tmp/profiles/macfand-rampupbad.conf" rampupbad
+"$tmp/profile-test" "$PWD/macfand.conf" configdefaults
 "$tmp/profile-test" "$tmp/profiles" limits
 "$tmp/profile-test" "$tmp/profiles" macpro5,1
 "$tmp/profile-test" "$tmp/profiles" alloc-profile

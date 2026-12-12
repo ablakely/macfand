@@ -7,7 +7,7 @@
 # Aaron Blakely, June 2022
 
 VERSION = 1.1.0b
-PREFIX = /usr/local
+PREFIX = /usr
 MANPREFIX = $(PREFIX)/share/man
 CC = gcc
 CFLAGS ?= -g3 -std=gnu99 -Wall -Wextra
