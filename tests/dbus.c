@@ -28,6 +28,9 @@ static _Atomic int thermal_state_signals;
 static _Atomic int emergency_state_signals;
 static _Atomic int healthy_state_signals;
 static _Atomic int fan_fault_signals;
+static _Atomic int fault_diagnostic_active;
+static _Atomic int fault_diagnostic_restore;
+static _Atomic int fault_diagnostic_recovered;
 static _Atomic int polkit_emergency_mode;
 static volatile sig_atomic_t reload_signal_seen;
 static sd_bus_message *deferred_policy_calls[8];
@@ -98,6 +101,24 @@ static int thermal_state_changed(sd_bus_message *message, void *userdata, sd_bus
     return 0;
 }
 
+static int thermal_fault_changed(sd_bus_message *message, void *userdata, sd_bus_error *error)
+{
+    (void)userdata; (void)error;
+    int active, fan_id;
+    const char *reason;
+    assert(sd_bus_message_read(message, "bis", &active, &fan_id, &reason) > 0);
+    if (active) {
+        assert(fan_id == 1);
+        if (!strcmp(reason, "target-write")) atomic_fetch_add(&fault_diagnostic_active, 1);
+        else if (!strcmp(reason, "firmware-restore")) atomic_fetch_add(&fault_diagnostic_restore, 1);
+        else assert(0 && "unexpected stable control fault reason");
+    } else {
+        assert(fan_id == 0 && !strcmp(reason, "none"));
+        atomic_fetch_add(&fault_diagnostic_recovered, 1);
+    }
+    return 0;
+}
+
 static int check_authorization(sd_bus_message *m, void *userdata, sd_bus_error *error)
 {
     (void)error;
@@ -105,8 +126,16 @@ static int check_authorization(sd_bus_message *m, void *userdata, sd_bus_error *
     struct applesmc *smc = userdata;
     if (emergency_mode == 1) smc->emergency = true;
     if (emergency_mode == 2) smc->emergency = false;
-    if (emergency_mode == 3) smc->control_fault = true;
-    if (emergency_mode == 4) smc->control_fault = false;
+    if (emergency_mode == 3) {
+        smc->control_fault = true;
+        smc->control_fault_reason = MACFAND_FAULT_TARGET_WRITE;
+        smc->control_fault_fan_id = 1;
+    }
+    if (emergency_mode == 4) {
+        smc->control_fault = false;
+        smc->control_fault_reason = MACFAND_FAULT_NONE;
+        smc->control_fault_fan_id = 0;
+    }
     assert(!strcmp(sd_bus_message_get_signature(m, true), "(sa{sv})sa{ss}us"));
     atomic_fetch_add(&polkit_calls, 1);
     int delay = atomic_load(&polkit_delay_us);
@@ -192,6 +221,8 @@ int main(void)
     assert(sd_bus_open_system(&client) >= 0);
     assert(sd_bus_match_signal(client, NULL, NULL, "/org/maccontrol/Macfand1",
         "org.maccontrol.Macfand1", "ThermalStateChanged", thermal_state_changed, NULL) >= 0);
+    assert(sd_bus_match_signal(client, NULL, NULL, "/org/maccontrol/Macfand1",
+        "org.maccontrol.Macfand1", "ThermalFaultChanged", thermal_fault_changed, NULL) >= 0);
     sd_bus_message *reply = NULL;
     assert(sd_bus_call_method(client, "org.maccontrol.Macfand1", "/org/maccontrol/Macfand1",
         "org.maccontrol.Macfand1", "GetVersion", NULL, &reply, "") >= 0);
@@ -207,6 +238,7 @@ int main(void)
     assert(strstr(status, "\"emergency_temp_c\":90"));
     assert(strstr(status, "\"emergency\":false"));
     assert(strstr(status, "\"control_fault\":false"));
+    assert(strstr(status, "\"control_fault_reason\":\"none\""));
     assert(strstr(status, "\"model_id\":\"MacBookPro11,5\""));
     assert(strstr(status, "\"profile_model_id\":\"macbookpro11,5\""));
     sd_bus_message_unref(reply); reply = NULL;
@@ -232,12 +264,13 @@ int main(void)
     assert(sd_bus_call_method(client, "org.maccontrol.Macfand1", "/org/maccontrol/Macfand1",
         "org.maccontrol.Macfand1", "GetCapabilities", NULL, &reply, "") >= 0);
     assert(sd_bus_message_enter_container(reply, 'a', "s") > 0);
-    int freshness_capability = 0, reload_capability = 0;
+    int freshness_capability = 0, reload_capability = 0, diagnostics_capability = 0;
     const char *capability;
     while (sd_bus_message_read(reply, "s", &capability) > 0)
         if (!strcmp(capability, "fan.actual-rpm-freshness")) freshness_capability = 1;
         else if (!strcmp(capability, "config.reload")) reload_capability = 1;
-    assert(freshness_capability && reload_capability);
+        else if (!strcmp(capability, "fan.diagnostic-events")) diagnostics_capability = 1;
+    assert(freshness_capability && reload_capability && diagnostics_capability);
     assert(sd_bus_message_exit_container(reply) > 0);
     sd_bus_message_unref(reply); reply = NULL;
     assert(sd_bus_call_method(client, "org.maccontrol.Macfand1", "/org/maccontrol/Macfand1",
@@ -380,7 +413,15 @@ int main(void)
         "org.maccontrol.Macfand1", "GetStatus", NULL, &reply, "") >= 0);
     assert(sd_bus_message_read(reply, "s", &status) > 0);
     assert(strstr(status, "\"control_fault\":true"));
+    assert(strstr(status, "\"control_fault_fan_id\":1"));
+    assert(strstr(status, "\"control_fault_reason\":\"target-write\""));
     sd_bus_message_unref(reply); reply = NULL;
+    for (int i = 0; i < 100 && !atomic_load(&fault_diagnostic_active); i++) {
+        int processed = sd_bus_process(client, NULL);
+        assert(processed >= 0);
+        if (!processed) sd_bus_wait(client, 10000);
+    }
+    assert(atomic_load(&fault_diagnostic_active) > 0);
     atomic_store(&polkit_emergency_mode, 4);
     assert(sd_bus_call_method(client, "org.maccontrol.Macfand1", "/org/maccontrol/Macfand1",
         "org.maccontrol.Macfand1", "SetProfile", NULL, &reply, "s", "configured") >= 0);
@@ -391,6 +432,8 @@ int main(void)
         if (!processed) sd_bus_wait(client, 10000);
     }
     assert(atomic_load(&healthy_state_signals) > healthy_before_fan_fault);
+    assert(atomic_load(&fault_diagnostic_restore) > 0);
+    assert(atomic_load(&fault_diagnostic_recovered) > 0);
     atomic_store(&polkit_emergency_mode, 0);
     const char *named_profiles[] = {"quiet", "balanced", "performance", "maximum-cooling"};
     for (size_t i = 0; i < sizeof(named_profiles) / sizeof(named_profiles[0]); i++) {

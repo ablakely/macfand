@@ -67,6 +67,8 @@ int restore_fans(struct applesmc *smc)
         if (write_int(f->manual_path, f->auto_mode)) f->manual_owned = false;
         else {
             fprintf(stderr, "Fan %d remains marked manually owned; firmware mode restore failed\n", f->id);
+            smc->control_fault_reason = MACFAND_FAULT_RESTORE_WRITE;
+            smc->control_fault_fan_id = f->id;
             failed = 1;
         }
     }
@@ -171,34 +173,58 @@ int set_fan(struct applesmc *smc, struct mfdconfig cfg)
 {
     (void)cfg;
     smc->control_fault = false;
+    smc->control_fault_reason = MACFAND_FAULT_NONE;
+    smc->control_fault_fan_id = 0;
     for (int i = 0; i < smc->fan_cnt; i++) {
         struct fan *f = &smc->fans[i];
         if (!f->manual_owned) {
             int mode;
-            if (!read_mode(f->manual_path, &mode) || mode != f->auto_mode) {
+            if (!read_mode(f->manual_path, &mode)) {
+                smc->control_fault_reason = MACFAND_FAULT_MODE_READ;
+                smc->control_fault_fan_id = f->id;
+                fprintf(stderr, "Fan %d mode is unreadable; refusing to acquire it\n", f->id);
+                goto fail;
+            }
+            if (mode != f->auto_mode) {
+                smc->control_fault_reason = MACFAND_FAULT_MODE_UNEXPECTED;
+                smc->control_fault_fan_id = f->id;
                 fprintf(stderr, "Fan %d is not firmware-controlled; refusing to acquire it\n", f->id);
                 goto fail;
             }
             /* Mark ownership before writing in case a short write changed the mode. */
             f->manual_owned = true;
-            if (!write_int(f->manual_path, 1)) goto fail;
+            if (!write_int(f->manual_path, 1)) {
+                smc->control_fault_reason = MACFAND_FAULT_MODE_WRITE;
+                smc->control_fault_fan_id = f->id;
+                goto fail;
+            }
         } else {
             int mode;
             if (!read_mode(f->manual_path, &mode)) {
+                smc->control_fault_reason = MACFAND_FAULT_MODE_READ;
+                smc->control_fault_fan_id = f->id;
                 fprintf(stderr, "Fan %d mode is unreadable; stopping manual control\n", f->id);
                 goto fail;
             }
             if (mode != 1) {
                 f->manual_owned = false;
+                smc->control_fault_reason = MACFAND_FAULT_MODE_UNEXPECTED;
+                smc->control_fault_fan_id = f->id;
                 fprintf(stderr, "Fan %d manual ownership changed externally\n", f->id);
                 goto fail;
             }
         }
-        if (!write_int(f->out_path, f->speed)) goto fail;
+        if (!write_int(f->out_path, f->speed)) {
+            smc->control_fault_reason = MACFAND_FAULT_TARGET_WRITE;
+            smc->control_fault_fan_id = f->id;
+            goto fail;
+        }
         f->last_target = f->speed;
         f->target_valid = true;
     }
     smc->control_fault = false;
+    smc->control_fault_reason = MACFAND_FAULT_NONE;
+    smc->control_fault_fan_id = 0;
     return 0;
 fail:
     smc->control_fault = true;

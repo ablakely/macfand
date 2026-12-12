@@ -47,6 +47,10 @@ static bool published_state_valid;
 static bool published_emergency;
 static const char *published_health;
 static enum macfand_profile published_profile;
+static bool published_fault_valid;
+static bool published_fault;
+static int published_fault_fan_id;
+static enum macfand_control_fault_reason published_fault_reason;
 
 static const char *profile_name(enum macfand_profile profile)
 {
@@ -54,9 +58,25 @@ static const char *profile_name(enum macfand_profile profile)
         ? profile_names[profile] : "configured";
 }
 
+static const char *fault_reason_name(enum macfand_control_fault_reason reason)
+{
+    switch (reason) {
+    case MACFAND_FAULT_NONE: return "none";
+    case MACFAND_FAULT_MODE_READ: return "mode-read";
+    case MACFAND_FAULT_MODE_UNEXPECTED: return "mode-unexpected";
+    case MACFAND_FAULT_MODE_WRITE: return "mode-write";
+    case MACFAND_FAULT_TARGET_WRITE: return "target-write";
+    case MACFAND_FAULT_RESTORE_WRITE: return "firmware-restore";
+    default: return "unknown";
+    }
+}
+
 void macfand_bus_publish_state(sd_bus *bus, const struct applesmc *smc)
 {
     if (!bus || !smc) return;
+    int fault_fan_id = smc->control_fault ? smc->control_fault_fan_id : 0;
+    enum macfand_control_fault_reason fault_reason = smc->control_fault
+        ? smc->control_fault_reason : MACFAND_FAULT_NONE;
     const char *health = smc->control_fault ? "fan-control-fault" :
                          !smc->active_sensors ? "sensor-unavailable" :
                          smc->emergency ? "emergency" : "healthy";
@@ -64,10 +84,18 @@ void macfand_bus_publish_state(sd_bus *bus, const struct applesmc *smc)
         published_profile != smc->profile || strcmp(published_health, health)))
         (void)sd_bus_emit_signal(bus, OBJECT_PATH, INTERFACE, "ThermalStateChanged", "bss",
             smc->emergency, health, profile_name(smc->profile));
+    if (published_fault_valid && (published_fault != smc->control_fault ||
+        published_fault_fan_id != fault_fan_id || published_fault_reason != fault_reason))
+        (void)sd_bus_emit_signal(bus, OBJECT_PATH, INTERFACE, "ThermalFaultChanged", "bis",
+            smc->control_fault, fault_fan_id, fault_reason_name(fault_reason));
     published_state_valid = true;
     published_emergency = smc->emergency;
     published_profile = smc->profile;
     published_health = health;
+    published_fault_valid = true;
+    published_fault = smc->control_fault;
+    published_fault_fan_id = fault_fan_id;
+    published_fault_reason = fault_reason;
 }
 
 static int method_version(sd_bus_message *m, void *userdata, sd_bus_error *ret_error)
@@ -88,11 +116,13 @@ static int method_status(sd_bus_message *m, void *userdata, sd_bus_error *ret_er
     else
         snprintf(model, sizeof(model), "null");
     int n = snprintf(json, sizeof(json),
-        "{\"model_id\":%s,\"profile_model_id\":\"%s\",\"fan_count\":%d,\"sensor_count\":%d,\"active_sensors\":%d,\"temperature_max_c\":%s,\"emergency_temp_c\":%d,\"emergency\":%s,\"control_fault\":%s,\"profile\":\"%s\"}",
+        "{\"model_id\":%s,\"profile_model_id\":\"%s\",\"fan_count\":%d,\"sensor_count\":%d,\"active_sensors\":%d,\"temperature_max_c\":%s,\"emergency_temp_c\":%d,\"emergency\":%s,\"control_fault\":%s,\"control_fault_fan_id\":%d,\"control_fault_reason\":\"%s\",\"profile\":\"%s\"}",
         model, smc->profile_model_id, smc->fan_cnt, smc->sensor_cnt, smc->active_sensors, temp,
         smc->emergency_temp,
         smc->emergency ? "true" : "false",
         smc->control_fault ? "true" : "false",
+        smc->control_fault ? smc->control_fault_fan_id : 0,
+        smc->control_fault ? fault_reason_name(smc->control_fault_reason) : "none",
         profile_name(smc->profile));
     if (n < 0 || (size_t)n >= sizeof(json)) return sd_bus_reply_method_errorf(m, "org.maccontrol.Macfand1.Error.Internal", "status formatting failed");
     return sd_bus_reply_method_return(m, "s", json);
@@ -114,6 +144,7 @@ static int method_capabilities(sd_bus_message *m, void *userdata, sd_bus_error *
     if (r >= 0) r = sd_bus_message_append(reply, "s", "thermal.history");
     if (r >= 0) r = sd_bus_message_append(reply, "s", "fan.profile-selection");
     if (r >= 0) r = sd_bus_message_append(reply, "s", "config.reload");
+    if (r >= 0) r = sd_bus_message_append(reply, "s", "fan.diagnostic-events");
     if (r >= 0) r = sd_bus_message_close_container(reply);
     if (r >= 0) r = sd_bus_send(sd_bus_message_get_bus(m), reply, NULL);
     sd_bus_message_unref(reply);
@@ -482,6 +513,8 @@ static const sd_bus_vtable vtable[] = {
     SD_BUS_METHOD("GetProfiles", "", "as", method_get_profiles, SD_BUS_VTABLE_UNPRIVILEGED),
     SD_BUS_METHOD("SetProfile", "s", "s", method_set_profile, SD_BUS_VTABLE_UNPRIVILEGED),
     SD_BUS_METHOD("RequestReload", "", "b", method_request_reload, SD_BUS_VTABLE_UNPRIVILEGED),
+    SD_BUS_SIGNAL("ThermalStateChanged", "bss", 0),
+    SD_BUS_SIGNAL("ThermalFaultChanged", "bis", 0),
     SD_BUS_VTABLE_END
 };
 
@@ -494,6 +527,7 @@ int macfand_bus_open(sd_bus **bus, struct applesmc *smc)
     r = sd_bus_request_name(*bus, BUS_NAME, 0);
     if (r < 0) { sd_bus_unref(*bus); *bus = NULL; return r; }
     published_state_valid = false;
+    published_fault_valid = false;
     return r;
 }
 
@@ -527,4 +561,5 @@ void macfand_bus_close(sd_bus *bus)
     }
     sd_bus_unref(bus);
     published_state_valid = false;
+    published_fault_valid = false;
 }

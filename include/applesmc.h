@@ -68,6 +68,16 @@ enum macfand_profile
     MACFAND_PROFILE_MAXIMUM_COOLING
 };
 
+enum macfand_control_fault_reason
+{
+    MACFAND_FAULT_NONE = 0,
+    MACFAND_FAULT_MODE_READ,
+    MACFAND_FAULT_MODE_UNEXPECTED,
+    MACFAND_FAULT_MODE_WRITE,
+    MACFAND_FAULT_TARGET_WRITE,
+    MACFAND_FAULT_RESTORE_WRITE
+};
+
 struct applesmc
 {
     char   path[PATH_MAX];
@@ -80,6 +90,8 @@ struct applesmc
     int    active_sensors;
     bool   emergency;
     bool   control_fault;
+    enum macfand_control_fault_reason control_fault_reason;
+    int    control_fault_fan_id;
     int    emergency_temp;
     enum macfand_profile profile;
     struct thermal_sample history[THERMAL_HISTORY_CAPACITY];

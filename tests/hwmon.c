@@ -212,11 +212,13 @@ int main(int argc, char **argv)
     assert(smc.fans[0].speed > 4000); /* changes beyond the deadband update the curve */
     assert(set_fan(&smc, cfg) == 0);
     assert(!smc.control_fault);
+    assert(smc.control_fault_reason == MACFAND_FAULT_NONE && smc.control_fault_fan_id == 0);
     assert(get(smc.fans[0].manual_path) == 1);
     assert(get(smc.fans[0].out_path) == smc.fans[0].speed);
     put(argv[1], modern ? "pwm1_enable" : "fan1_manual", modern ? "2\n" : "0\n");
     assert(set_fan(&smc, cfg) < 0); /* external ownership change is not overwritten */
     assert(smc.control_fault);
+    assert(smc.control_fault_reason == MACFAND_FAULT_MODE_UNEXPECTED && smc.control_fault_fan_id == 1);
     assert(!smc.fans[0].manual_owned);
     assert(get(smc.fans[0].out_path) == smc.fans[0].speed);
     profile.defaultcfg->emergency_temp = 85;
@@ -309,6 +311,7 @@ int main(int argc, char **argv)
     int target_before_mode_loss = get(smc.fans[0].out_path);
     assert(unlink(smc.fans[0].manual_path) == 0);
     assert(set_fan(&smc, cfg) < 0); /* mode attribute disappears after discovery */
+    assert(smc.control_fault_reason == MACFAND_FAULT_MODE_READ && smc.control_fault_fan_id == 1);
     put(argv[1], modern ? "pwm1_enable" : "fan1_manual", modern ? "2\n" : "0\n");
     assert(get(smc.fans[0].out_path) == target_before_mode_loss); /* no target write without mode control */
     inject_eintr_write = 1;
@@ -321,6 +324,7 @@ int main(int argc, char **argv)
     /* Control target disappears after discovery but before the first write. */
     assert(unlink(smc.fans[0].out_path) == 0);
     assert(set_fan(&smc, cfg) < 0);
+    assert(smc.control_fault_reason == MACFAND_FAULT_TARGET_WRITE && smc.control_fault_fan_id == 1);
     assert(get(smc.fans[0].manual_path) == (modern ? 2 : 0));
     put(argv[1], modern ? "fan1_target" : "fan1_output", "2000\n");
     inject_short_write = 1; /* manual mode write is two bytes; RPM write is longer */
@@ -370,6 +374,7 @@ int main(int argc, char **argv)
     assert(restore_fans(&smc) == 0);
     smc.fans[1].manual_owned = true;
     assert(restore_fans(&smc) < 0); /* report and preserve failed restoration */
+    assert(smc.control_fault_reason == MACFAND_FAULT_RESTORE_WRITE && smc.control_fault_fan_id == 2);
     assert(rmdir(fan2_mode) == 0);
     assert(unlink(fan2_target) == 0);
     cfg.history_samples = 3;
