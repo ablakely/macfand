@@ -50,6 +50,35 @@ Macfand's current API contract is documented in [dbus-interface.md](dbus-interfa
 
 `macctl` is a D-Bus client and formatter, not a policy broker. Its `status` response identifies each service API version, component availability, monotonic snapshot age and stable transport/service error independently. A GPU application launch preference is session-scoped and belongs to the logged-in user; it must not become a privileged system D-Bus operation. Profile, GPU, power and battery mutations call only a capability-advertising owner, and expose the owner's effective result rather than claiming a requested state became active.
 
+**JSON envelope, schema version 1 (proposed):**
+
+```json
+{
+  "schema_version": 1,
+  "generated_monotonic_usec": 48213948000,
+  "components": {
+    "macfand": {
+      "availability": "available",
+      "api_major": 1,
+      "observed_monotonic_usec": 48213947000,
+      "capabilities": ["fan.actual-rpm-freshness"],
+      "status": {"emergency": false, "temperature_max_c": 61.5}
+    },
+    "maccontrold": {
+      "availability": "unavailable",
+      "api_major": null,
+      "observed_monotonic_usec": null,
+      "capabilities": [],
+      "error": {"name": "org.freedesktop.DBus.Error.ServiceUnknown", "message": "service not installed"}
+    }
+  }
+}
+```
+
+The envelope is illustrative, not emitted by a current `macctl` binary. `generated_monotonic_usec` and each successful provider sample use `CLOCK_MONOTONIC` and are meaningful only within the current boot. A provider error never fabricates a successful snapshot. Optional values are represented as `null` with an explicit validity/availability field; numeric zero is a real reading. Unknown component keys, capabilities and future additive fields are ignored. Schema major changes increment `schema_version`; each service's API major remains separately reported. Human output should show the same availability, stale age and partial-result distinctions.
+
+**Exit behavior:** ordinary read-only commands return 0 when the request was parsed and its output was produced, even if an optional component is unavailable; component failures remain visible in output. Invalid syntax/arguments return 2. A mutation rejected as unsupported, unauthorized, conflicting, or hardware-unavailable returns nonzero and prints the responsible service's stable error. JSON mode preserves the same component/error data and never writes diagnostics or progress text to standard output.
+
 ## mac-applet
 
 **Repository bootstrap:** separate GTK application; no Electron/browser shell. Begin with read-only overview and cooling pages consuming macfand's system D-Bus API. Run as the logged-in user, use native theme and tray protocol, and account for Xft/GTK/Qt Retina scaling. Session settings such as DPI, cursor size, gestures, and window-manager integration stay in the user session and must not be sent through a privileged hardware daemon.
