@@ -2,7 +2,7 @@
 
 ## Current checkpoint
 
-Branch: `dev-applesmc-hwmon-safety`; checkpoint `f961041` is pushed. The current change preserves profile sensor mappings when a per-fan config overrides only curve floor/ceiling, while an explicit average-all-sensors override reports an empty explicit mapping and controls from the aggregate. Legacy and modern fixtures assert both behaviors and the 3600 RPM curve-only target. Normal and ASan/UBSan hwmon tests, complete `sh tests/run-all.sh`, and GCC `-fanalyzer` pass. `master` is unchanged.
+Branch: `dev-applesmc-hwmon-safety`; checkpoint `6bf5085` is pushed. Curve-only per-fan config overrides preserve the profile sensor mapping, while explicit average-all overrides report no explicit sensor keys and control from the aggregate. Legacy and modern fixtures assert both behaviors and the 3600 RPM curve-only target. Normal and ASan/UBSan hwmon tests, complete `sh tests/run-all.sh`, and GCC `-fanalyzer` pass. `master` is unchanged.
 
 **Safety boundary:** qualification is synthetic only. `mbpfan` remains the physical fan controller. Macfand has not been started against real fan sysfs, no kernel/firmware/boot state was changed, and Radeon power was not touched.
 
