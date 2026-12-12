@@ -111,8 +111,11 @@ until call_version 2>/dev/null; do
     sleep 0.05; i=$((i+1))
 done
 
-kill -TERM "$daemonpid"
-wait "$daemonpid"
+# Invalid HUP reload must relinquish hardware back to firmware and release the
+# lock before exiting; it must not leave the old configuration running.
+printf 'not a valid config {' > "$tmp/macfand.conf"
+kill -HUP "$daemonpid"
+wait "$daemonpid" || true
 daemonpid=
 [ "$(cat "$hw/hwmon0/pwm1_enable")" = 2 ]
 [ ! -e "$tmp/macfand.pid" ]

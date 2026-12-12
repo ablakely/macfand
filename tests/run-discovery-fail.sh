@@ -6,7 +6,7 @@ trap 'rm -rf "$tmp"' EXIT HUP INT TERM
 root="$tmp/hwmon"
 mkdir -p "$root"
 cc -std=gnu99 -Wall -Wextra ${CFLAGS:-} -Iinclude "-DHWMON_DIR=\"$root\"" \
-    tests/discovery.c src/applesmc.c src/util.c -lm ${LDFLAGS:-} -o "$tmp/discovery-test"
+    tests/discovery.c tests/fail-calloc.c src/applesmc.c src/util.c -Wl,--wrap=calloc -lm ${LDFLAGS:-} -o "$tmp/discovery-test"
 put() { printf '%s\n' "$3" > "$2/$1"; }
 expect_reject() {
     if "$tmp/discovery-test"; then
@@ -15,6 +15,13 @@ expect_reject() {
     fi
     rm -rf "$root"/*
 }
+
+for alloc in 1 2; do
+    if MACFAND_FAIL_CALLOC_AT="$alloc" "$tmp/discovery-test"; then
+        echo "discovery unexpectedly survived allocation failure $alloc" >&2
+        exit 1
+    fi
+done
 
 mkdir -p "$root/hwmon0"
 put name "$root/hwmon0" applesmc
