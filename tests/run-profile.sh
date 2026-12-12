@@ -10,6 +10,13 @@ printf 'not a valid config {' > "$tmp/profiles/malformed.conf"
 printf 'not a valid config {' > "$tmp/profiles/macfand-bad.conf"
 printf 'config: { modelID = "MacBookPro11,5-abcdefghijklmnopqrstuvwxyz"; };\n' > "$tmp/profiles/macfand-modeltoolong.conf"
 printf 'config: { profileDir = ""; };\n' > "$tmp/profiles/macfand-profileempty.conf"
+python3 - "$tmp/profiles/macfand-fancount.conf" <<'PY'
+import sys
+with open(sys.argv[1], 'w') as f:
+    f.write('config: { fan_ctrl = (')
+    f.write(','.join('{ use_avg = true; fan_sensors = (); }' for _ in range(19)))
+    f.write('); };\n')
+PY
 python3 - "$tmp/profiles/macfand-pathtoolong.conf" <<'PY'
 import sys
 with open(sys.argv[1], 'w') as f:
@@ -60,14 +67,23 @@ presets = { fan_ctrl = ({ use_avg = true; fan_sensors = 3; }); };
 ''')
 PY
 python3 - "$tmp/profiles/limits.conf" <<'PY'
-import sys
+import pathlib, sys
 p=sys.argv[1]
+root=pathlib.Path(p).parent
 with open(p,'w') as f:
     f.write('profile = { sensor_desc = ( { sensor = "' + 'S'*40 + '"; value = "' + 'D'*700 + '"; } ); fan_desc = (')
-    f.write(','.join('{ num = %d; value = "Fan %d"; }'%(i+1,i+1) for i in range(24)))
+    f.write(','.join('{ num = %d; value = "Fan %d"; }'%(i+1,i+1) for i in range(18)))
     f.write('); }; presets = { fan_ctrl = (')
-    f.write(','.join('{ use_avg = true; floor = 40; ceiling = 80; min_speed = 500; max_speed = 5000; }' for _ in range(24)))
+    f.write(','.join('{ use_avg = true; floor = 40; ceiling = 80; min_speed = 500; max_speed = 5000; }' for _ in range(18)))
     f.write('); };')
+for name, sensor_count, fan_count in [('toomanyfans', 1, 19), ('toomanysensors', 101, 1)]:
+    with open(root / (name + '.conf'), 'w') as f:
+        sensors = ','.join('{ sensor = "T%03d"; value = "Sensor"; }' % i
+                           for i in range(sensor_count))
+        fans = ','.join('{ num = %d; value = "Fan"; }' % i for i in range(fan_count))
+        controls = ','.join('{ use_avg = true; }' for _ in range(min(fan_count, 18)))
+        f.write('profile = { sensor_desc = (' + sensors + '); fan_desc = (' + fans + '); };\n')
+        f.write('presets = { fan_ctrl = (' + controls + '); };\n')
 PY
 cat > "$tmp/profiles/emergencyprofile.conf" <<'EOF'
 profile = { sensor_desc = ({ sensor = "TCXC"; value = "CPU"; }); fan_desc = ({ num = 1; value = "Fan"; }); };
@@ -85,6 +101,7 @@ for model in missing malformed empty unsupported traversal; do "$tmp/profile-tes
 "$tmp/profile-test" "$tmp/profiles/macfand-modeltoolong.conf" configmodelbad
 "$tmp/profile-test" "$tmp/profiles/macfand-profileempty.conf" configpathbad
 "$tmp/profile-test" "$tmp/profiles/macfand-pathtoolong.conf" configpathbad
+"$tmp/profile-test" "$tmp/profiles/macfand-fancount.conf" configcountbad
 for bad in duplicate longkey manykeys emptygroup; do
     "$tmp/profile-test" "$tmp/profiles/macfand-$bad.conf" configbadgroup
 done
@@ -93,6 +110,9 @@ done
 "$tmp/profile-test" "$tmp/profiles/macfand-scalar.conf" configbadgroup
 for bad in duplicategroup longgroupkey manygroupkeys emptygroup missinggroup; do
     "$tmp/profile-test" "$tmp/profiles" "badgroup-$bad"
+done
+for bad in toomanyfans toomanysensors; do
+    "$tmp/profile-test" "$tmp/profiles" "profilebad-$bad"
 done
 "$tmp/profile-test" "$tmp/profiles" badgroup-nonstringgroup
 "$tmp/profile-test" "$tmp/profiles" badgroup-scalargroup

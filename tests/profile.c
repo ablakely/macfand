@@ -65,6 +65,12 @@ int main(int argc, char **argv)
         free(cfg.modelID);
         return 0;
     }
+    if (!strcmp(argv[2], "configcountbad")) {
+        struct mfdconfig parsed = read_cfg(cfg, argv[1]);
+        assert(!parsed.valid); /* never silently discard configured fans */
+        free(cfg.modelID);
+        return 0;
+    }
     if (!strcmp(argv[2], "configbadgroup")) {
         struct mfdconfig parsed = read_cfg(cfg, argv[1]);
         assert(!parsed.valid);
@@ -153,7 +159,9 @@ int main(int argc, char **argv)
         return 0;
     }
     int bad_group = !strncmp(argv[2], "badgroup-", 9);
-    struct modelProfile *p = read_profile(cfg, bad_group ? argv[2] + 9 : argv[2]);
+    int bad_profile = !strncmp(argv[2], "profilebad-", 11);
+    struct modelProfile *p = read_profile(cfg, bad_group ? argv[2] + 9 :
+                                          bad_profile ? argv[2] + 11 : argv[2]);
     if (!strcmp(argv[2], "emergencyprofile") || !strcmp(argv[2], "emergencybadprofile")) {
         assert(p && p->defaultcfg);
         assert(p->defaultcfg->emergency_temp ==
@@ -164,9 +172,15 @@ int main(int argc, char **argv)
     if (!strcmp(argv[2], "limits")) {
         assert(p && p->defaultcfg);
         assert(p->fanctrl[MAXFANS-1].active);
+        assert(p->fandesc[MAXFANS-1].num == MAXFANS);
         assert(strlen(p->sensordesc[0].id) == SENSKEY_MAXLEN-1);
         assert(strlen(p->sensordesc[0].desc) == 499);
         free(p->defaultcfg); free(p); free(cfg.modelID); return 0;
+    }
+    if (bad_profile) {
+        assert(!p);
+        free(cfg.modelID);
+        return 0;
     }
     if (bad_group) {
         assert(!p);

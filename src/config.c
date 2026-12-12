@@ -163,7 +163,13 @@ struct mfdconfig read_cfg(struct mfdconfig config, char *file)
     fan_ctrl = config_lookup(cf, "config.fan_ctrl");
     if (fan_ctrl != NULL)
     {
-        count = min(config_setting_length(fan_ctrl), MAXFANS);
+        if (!setting_is_sequence(fan_ctrl)) {
+            valid = 0;
+            count = 0;
+        } else {
+            count = config_setting_length(fan_ctrl);
+            if (count > MAXFANS) { valid = 0; count = MAXFANS; }
+        }
 
         for (n = 0; n < count; n++)
         {
@@ -265,7 +271,11 @@ struct modelProfile *read_profile(struct mfdconfig inscfg, char *modelID)
     setting = config_lookup(&cfg, "profile.sensor_desc");
     if (setting != NULL)
     {
-        count = min(config_setting_length(setting), MAXSENSORS);
+        if (!setting_is_sequence(setting)) { valid = 0; count = 0; }
+        else {
+            count = config_setting_length(setting);
+            if (count > MAXSENSORS) { valid = 0; count = MAXSENSORS; }
+        }
         int i;
 
         for (i = 0; i < count; i++)
@@ -298,7 +308,11 @@ struct modelProfile *read_profile(struct mfdconfig inscfg, char *modelID)
 
     if (setting != NULL)
     {
-        count = min(config_setting_length(setting), MAXFANS);
+        if (!setting_is_sequence(setting)) { valid = 0; count = 0; }
+        else {
+            count = config_setting_length(setting);
+            if (count > MAXFANS) { valid = 0; count = MAXFANS; }
+        }
         int i;
 
         for (i = 0; i < count; i++)
@@ -357,7 +371,11 @@ struct modelProfile *read_profile(struct mfdconfig inscfg, char *modelID)
     fan_ctrl = config_lookup(&cfg, "presets.fan_ctrl");
     if (fan_ctrl != NULL)
     {
-        count = min(config_setting_length(fan_ctrl), MAXFANS);
+        if (!setting_is_sequence(fan_ctrl)) { valid = 0; count = 0; }
+        else {
+            count = config_setting_length(fan_ctrl);
+            if (count > MAXFANS) { valid = 0; count = MAXFANS; }
+        }
 
         for (n = 0; n < count; n++)
         {
