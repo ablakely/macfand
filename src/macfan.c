@@ -30,7 +30,9 @@
 
 #define PID_FILE	"/var/run/macfand.pid"
 #define LOG_FILE	"/var/log/macfand.log"
+#ifndef CFG_FILE
 #define CFG_FILE	"/etc/macfand.conf"
+#endif
 
 volatile sig_atomic_t running = 1;
 int lock_fd = -1;

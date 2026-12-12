@@ -24,6 +24,8 @@ Sensor reads now retain a monotonic timestamp for the last valid sample. `GetSen
 
 Private D-Bus service test now closes its service connection, reopens/registers the name, and confirms a fresh client call. This exercises API teardown and reacquisition; restarting the actual bus daemon while the macfand main loop is running remains pending.
 
+End-to-end `tests/run-daemon-bus.sh` now builds a test daemon with temporary config and synthetic hwmon files, restarts a private bus, confirms bounded retry/re-registration, terminates the daemon, and verifies the fixture's `pwm1_enable` returned to automatic mode. Test passed with sandbox escalation for local sockets. Physical hardware and the system bus were not used.
+
 GCC `-fanalyzer` clean-build completed without findings. Profile model IDs now reject path separators and unexpected characters before path construction; traversal regression coverage passes. D-Bus processing yields for up to 1 ms after exhausting a 32-message batch to prevent a busy client from causing a tight dispatch loop; thermal deadline remains independently checked by the main loop.
 
 ## Issue review
