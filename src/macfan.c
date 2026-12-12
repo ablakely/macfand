@@ -85,6 +85,15 @@ static int monotonic_now(struct timespec *now)
     return -1;
 }
 
+static int set_signal_action(int sig, void (*handler)(int))
+{
+    struct sigaction action = {0};
+    action.sa_handler = handler;
+    sigemptyset(&action.sa_mask);
+    action.sa_flags = 0; /* let shutdown/reload signals interrupt waits */
+    return sigaction(sig, &action, NULL);
+}
+
 static int check_competing_fan_controller(void)
 {
     static const char *const names[] = {"mbpfan", "macfanctld", "macfan", "fancontrol", "thinkfan"};
@@ -241,14 +250,17 @@ int main(int argc, char *argv[])
     int daemon = 1, fancy = 1, usef = 0;
     int exit_status = EXIT_SUCCESS;
 
-    signal(SIGCHLD, SIG_IGN);
-    signal(SIGTSTP, SIG_IGN);
-    signal(SIGTTOU, SIG_IGN);
-    signal(SIGTTIN, SIG_IGN);
-
-    signal(SIGINT, signal_handler);
-    signal(SIGHUP, signal_handler);
-    signal(SIGTERM, signal_handler);
+    if (set_signal_action(SIGCHLD, SIG_IGN) < 0 ||
+        set_signal_action(SIGTSTP, SIG_IGN) < 0 ||
+        set_signal_action(SIGTTOU, SIG_IGN) < 0 ||
+        set_signal_action(SIGTTIN, SIG_IGN) < 0 ||
+        set_signal_action(SIGINT, signal_handler) < 0 ||
+        set_signal_action(SIGHUP, signal_handler) < 0 ||
+        set_signal_action(SIGTERM, signal_handler) < 0) {
+        perror("macfand sigaction");
+        cleanup_startup();
+        return EXIT_FAILURE;
+    }
 
     for (int i = 1; i < argc; i++)
     {

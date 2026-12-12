@@ -222,6 +222,23 @@ grep -q 'macfand CLOCK_MONOTONIC' "$tmp/clock-failure.log"
 [ "$(cat "$hw/hwmon0/pwm1_enable")" = 2 ]
 [ ! -e "$tmp/macfand.pid" ]
 
+# SIGTERM must interrupt the bus wait, run orderly fan restoration, and release
+# the lock rather than relying on syscall restart behavior.
+MACFAND_FAIL_CLOCK_FILE="$tmp/no-clock-failure" DBUS_SYSTEM_BUS_ADDRESS="unix:path=$tmp/bus" \
+    "$tmp/macfand-test" -n -d >"$tmp/sigterm.log" 2>&1 &
+daemonpid=$!
+i=0
+until call_version 2>/dev/null && [ "$(cat "$hw/hwmon0/pwm1_enable")" = 1 ]; do
+    kill -0 "$daemonpid"
+    [ "$i" -lt 100 ] || { cat "$tmp/sigterm.log" >&2; exit 1; }
+    sleep 0.05; i=$((i+1))
+done
+kill -TERM "$daemonpid"
+wait "$daemonpid"
+daemonpid=
+[ "$(cat "$hw/hwmon0/pwm1_enable")" = 2 ]
+[ ! -e "$tmp/macfand.pid" ]
+
 # Startup rejection after lock acquisition removes the owned PID file.
 printf 'not a valid config {' > "$tmp/macfand.conf"
 if DBUS_SYSTEM_BUS_ADDRESS="unix:path=$tmp/bus" "$tmp/macfand-test" -n -d >"$tmp/bad-config.log" 2>&1; then
