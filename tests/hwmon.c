@@ -93,6 +93,12 @@ int main(int argc, char **argv)
     assert(smc.sensor_cnt == 3); /* includes a sparse sensor index */
     read_sensors(&smc, cfg);
     assert(smc.active_sensors == 2); /* ignore invalid negative sentinel */
+    assert(smc.fans[0].actual_valid && smc.fans[0].actual_rpm == 2000);
+    put(argv[1], "fan1_input", "7000\n");
+    read_sensors(&smc, cfg);
+    assert(!smc.fans[0].actual_valid && smc.fans[0].actual_rpm == 7000);
+    put(argv[1], "fan1_input", "2000\n");
+    read_sensors(&smc, cfg);
     struct sensor *gpu_sensor = NULL;
     for (int i = 0; i < smc.sensor_cnt; i++)
         if (!strcmp(smc.sensors[i].key, "TG0D")) gpu_sensor = &smc.sensors[i];

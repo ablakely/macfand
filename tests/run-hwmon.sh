@@ -26,6 +26,7 @@ for abi in legacy modern; do
     echo applesmc > "$d/name"
     echo 2000 > "$d/fan1_min"
     echo 6000 > "$d/fan1_max"
+    echo 2000 > "$d/fan1_input"
     echo TCXC > "$d/temp1_label"
     echo 65000 > "$d/temp1_input"
     echo TG0D > "$d/temp3_label"
