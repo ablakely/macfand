@@ -12,14 +12,21 @@ MANPREFIX = $(PREFIX)/share/man
 CC = gcc
 CFLAGS ?= -g3 -std=gnu99 -Wall -Wextra
 CPPFLAGS += -Iinclude
-LDLIBS += -lconfig -lm $(shell pkg-config --libs libsystemd)
-CPPFLAGS += $(shell pkg-config --cflags libsystemd)
+LDLIBS += -lconfig -lm
+WITH_DBUS ?= 1
+ifeq ($(WITH_DBUS),1)
+CPPFLAGS += -DWITH_DBUS $(shell pkg-config --cflags libsystemd)
+LDLIBS += $(shell pkg-config --libs libsystemd)
+DBUS_SOURCE = src/dbus_api.c
+else
+DBUS_SOURCE = src/dbus_stub.c
+endif
 OBJ=build
 SRC=src
 EXEC=macfand
 ETC_DIR = /etc
 MACHINES_DIR = $(PREFIX)/share/macfand/machines
-SOURCES = $(wildcard $(SRC)/*.c)
+SOURCES = $(filter-out $(SRC)/dbus_api.c $(SRC)/dbus_stub.c,$(wildcard $(SRC)/*.c)) $(DBUS_SOURCE)
 OBJECTS = $(patsubst $(SRC)/%.c,$(OBJ)/%.o,$(SOURCES))
 all: $(EXEC)
 

@@ -1,6 +1,11 @@
 #ifndef MACFAND_DBUS_API_H
 #define MACFAND_DBUS_API_H
+#include <stdint.h>
+#ifdef WITH_DBUS
 #include <systemd/sd-bus.h>
+#else
+typedef struct sd_bus sd_bus;
+#endif
 struct applesmc;
 int macfand_bus_open(sd_bus **bus, struct applesmc *smc);
 int macfand_bus_process(sd_bus *bus, uint64_t timeout_usec);

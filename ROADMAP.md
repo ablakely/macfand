@@ -8,10 +8,14 @@ Working changes under qualification: inline bounded profile strings, improved Ma
 
 Latest verification: `make clean && make` passes warning-free; `tests/run-hwmon.sh` passes legacy and modern fixtures; `tests/run-profile.sh` passes missing/malformed/empty/unsupported profiles, overlong profile path, config sensor count/string truncation, profile array caps and MacPro5,1. The profile suite also passes with ASan+UBSan (`ASAN_OPTIONS=detect_leaks=0`); LeakSanitizer itself faults in this environment. Private D-Bus test passes GetVersion/GetStatus, duplicate name rejection, unsupported method, and 500 serial GetVersion requests. It does not yet test loss/restart/reconnection, multiple simultaneous clients, malformed signatures, or daemon cooling deadlines.
 
+Optional dependency verification: `make clean && make WITH_DBUS=0` succeeds without libsystemd linkage, followed by the default D-Bus-enabled clean build. Private bus smoke suite passes again after API documentation. The service still requires additional qualification for multiple clients, reconnect after bus restart, and integrated dispatch deadline behavior.
+
 ## Issue review
 
 - [#19](https://github.com/ablakely/macfand/issues/19): verified against the upstream applesmc hwmon conversion patch: temperature inputs/labels remain standard, fan output becomes `fanN_target`, manual control becomes `pwmN_enable`, and `fanN_safe` remains a nonstandard extra attribute. Applesmc automatic/manual values are 2/1, matching this candidate. Fixture gaps remain for disappearing attributes, permissions and multiple hwmon devices.
 - [#20 / PR](https://github.com/ablakely/macfand/pull/20): upstream `macsmc_hwmon` source confirms fan writes require module `fan_control`, validate SMC min/max, switch manual with mode key 1 for a valid target, and return to automatic via target 0/mode key 0. These semantics differ from applesmc `pwmN_enable`; do not reuse applesmc control logic for T2. PR external-sensor identity and label parsing still need review. T2 support remains unimplemented and unqualified.
+
+Driver references reviewed: [applesmc hwmon conversion discussion](https://lkml.iu.edu/hypermail/linux/kernel/2607.1/08004.html) and [upstream macsmc-hwmon driver](https://github.com/torvalds/linux/blob/master/drivers/hwmon/macsmc-hwmon.c). The patch discussion supports the #19 rename/migration details; the current macsmc source documents its distinct fan target/mode behavior. Driver conclusions are scoped to these sources and not a substitute for per-device qualification.
 - [#4](https://github.com/ablakely/macfand/issues/4): historical MacPro5,1 profile-load crash. Audit current profile allocation/parsing and add malformed/missing profile tests.
 - Older closed issues include #2/#3 systemd executable path, #5 negative RPM conversion, #15 sensor count overflow, and #16 `(null)` config values. Preserve those fixes and add regression coverage where relevant.
 
@@ -67,6 +71,7 @@ Preserve `macfand-git`; audit PKGBUILD backup behavior, standard `/usr` paths, s
 1. Make build flags warning-clean and fix Makefile packaging/path defects without changing runtime behavior.
 2. Expand fixture coverage and test discovery/error paths.
 3. Audit config/profile parsing and repair concrete memory safety defects.
-4. Review issue #20 against current driver ABI and decide the safe portable subset.
-5. Specify D-Bus API before implementation; then implement daemon-side API and authorization.
-6. Complete integration/bootstrap plans while progressing executable macfand work.
+4. Expand hwmon failure injection and address partial writes/disappearance.
+5. Add D-Bus restart/reconnect, concurrent client, malformed call and bounded-deadline tests.
+6. Design authorization before any mutating D-Bus method; current API remains read-only.
+7. Complete integration/bootstrap plans while progressing executable macfand work.

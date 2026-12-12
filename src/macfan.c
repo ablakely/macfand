@@ -18,7 +18,9 @@
 #include <signal.h>
 #include <limits.h>
 #include <time.h>
+#ifdef WITH_DBUS
 #include <systemd/sd-bus.h>
+#endif
 
 #include "control.h"
 #include "config.h"
@@ -140,11 +142,13 @@ int main(int argc, char *argv[])
     find_applesmc(smc);
     scan_sensors(smc, cf);
 
+#ifdef WITH_DBUS
     sd_bus *bus = NULL;
     int bus_result = macfand_bus_open(&bus, smc);
     struct timespec bus_retry = {0};
     if (bus_result < 0)
         fprintf(stderr, "D-Bus unavailable (%s); cooling will continue without it\n", strerror(-bus_result));
+#endif
 
     running = 1;
     while(running)
@@ -169,6 +173,7 @@ int main(int argc, char *argv[])
             reload = 0;
         }
 
+#ifdef WITH_DBUS
         if (bus) {
             bus_result = macfand_bus_process(bus, (uint64_t)cf.pollingInterval * 1000000U);
             if (bus_result < 0) {
@@ -190,10 +195,15 @@ int main(int argc, char *argv[])
             }
             if (!bus) sleep((unsigned int)cf.pollingInterval);
         }
+#else
+        sleep((unsigned int)cf.pollingInterval);
+#endif
     }
 
     restore_fans(smc);
+#ifdef WITH_DBUS
     sd_bus_unref(bus);
+#endif
     if (lock_fd != -1)
     {
         close(lock_fd);
