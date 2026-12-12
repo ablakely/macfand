@@ -296,13 +296,15 @@ int main(void)
     assert(sd_bus_call_method(client, "org.maccontrol.Macfand1", "/org/maccontrol/Macfand1",
         "org.maccontrol.Macfand1", "GetCapabilities", NULL, &reply, "") >= 0);
     assert(sd_bus_message_enter_container(reply, 'a', "s") > 0);
-    int freshness_capability = 0, reload_capability = 0, diagnostics_capability = 0;
+    int freshness_capability = 0, observation_age_capability = 0;
+    int reload_capability = 0, diagnostics_capability = 0;
     const char *capability;
     while (sd_bus_message_read(reply, "s", &capability) > 0)
         if (!strcmp(capability, "fan.actual-rpm-freshness")) freshness_capability = 1;
+        else if (!strcmp(capability, "sensor.observation-age")) observation_age_capability = 1;
         else if (!strcmp(capability, "config.reload")) reload_capability = 1;
         else if (!strcmp(capability, "fan.diagnostic-events")) diagnostics_capability = 1;
-    assert(freshness_capability && reload_capability && diagnostics_capability);
+    assert(freshness_capability && observation_age_capability && reload_capability && diagnostics_capability);
     assert(sd_bus_message_exit_container(reply) > 0);
     sd_bus_message_unref(reply); reply = NULL;
     assert(sd_bus_call_method(client, "org.maccontrol.Macfand1", "/org/maccontrol/Macfand1",

@@ -78,6 +78,8 @@ The D-Bus freshness contract now makes the independent validity flag authoritati
 
 GCC `-fanalyzer` builds for D-Bus-enabled and no-D-Bus configurations pass with `-Wall -Wextra -Werror` after the age field addition. The macctl integration contract now maps macfand's age to a monotonic observation timestamp and leaves stale-data thresholds to clients, without affecting daemon cooling policy.
 
+`GetCapabilities` now advertises `sensor.observation-age` alongside the additive status field. The private-bus suite verifies discovery normally and under ASan/UBSan; full-suite and cross-build qualification were completed immediately before this capability-only addition. Physical controls remain untouched.
+
 The daemon reconnect test runs with a 30-second control interval and brings up the private bus after startup; reconnection still completes within the test's five-second limit. This confirms the retry sleep is independent of the longer cooling deadline. The same lifecycle fixture passes normally and under ASan/UBSan.
 
 The authorized reload regression now also closes the initiating D-Bus connection while PolicyKit is pending; after the mock authority completes, the daemon must not signal HUP. The test passes on the private bus normally and under ASan/UBSan. The complete `sh tests/run-all.sh` suite passes after this addition, including profile/config edge cases, legacy/modern hwmon failures, daemon bus restart/deadline behavior, and staged package install/uninstall.

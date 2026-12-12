@@ -7,7 +7,7 @@
 - Interface: `org.maccontrol.Macfand1`
 - API version: string `1`, returned by `GetVersion` with daemon version.
 
-The interface is additive within an API major version. A future incompatible method/signature change requires a new major interface name. Clients must discover capabilities and handle unknown methods/properties. Status calls are unprivileged and read cached daemon observations; they do not perform sysfs reads in the method callback.
+The interface is additive within an API major version. A future incompatible method/signature change requires a new major interface name. Clients must discover capabilities and handle unknown methods/properties. Status calls are unprivileged and read cached daemon observations; they do not perform sysfs reads in the method callback. `sensor.observation-age` advertises `GetStatus.observation_age_usec`.
 
 ## Methods implemented
 
