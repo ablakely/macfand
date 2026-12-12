@@ -28,6 +28,7 @@ int main(int argc, char **argv)
         assert(parsed.rampdown_deadband == 100);
         assert(parsed.rampdown_step == 250);
         assert(parsed.temp_hysteresis == 1);
+        assert(parsed.history_samples == 12);
         assert(parsed.fanctrl[0].sensor_cnt == MAX_TARGETS);
         assert(parsed.fanctrl[0].sensors[0][SENSKEY_MAXLEN-1] == 0);
         free(cfg.modelID); return 0;
@@ -39,6 +40,19 @@ int main(int argc, char **argv)
     if (!strcmp(argv[2], "confighyst")) {
         struct mfdconfig parsed = read_cfg(cfg, argv[1]);
         assert(parsed.temp_hysteresis == 0);
+        assert(parsed.history_samples == MAX_HISTORY_SAMPLES);
+        free(cfg.modelID);
+        return 0;
+    }
+    if (!strcmp(argv[2], "historybad")) {
+        struct mfdconfig parsed = read_cfg(cfg, argv[1]);
+        assert(parsed.history_samples == MAX_HISTORY_SAMPLES);
+        free(cfg.modelID);
+        return 0;
+    }
+    if (!strcmp(argv[2], "historyzero")) {
+        struct mfdconfig parsed = read_cfg(cfg, argv[1]);
+        assert(parsed.history_samples == 0);
         free(cfg.modelID);
         return 0;
     }

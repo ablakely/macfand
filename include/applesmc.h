@@ -11,8 +11,8 @@
 
 #include <limits.h>
 #include <stdint.h>
-#define THERMAL_HISTORY_CAPACITY 60
 #include "config.h"
+#define THERMAL_HISTORY_CAPACITY MAX_HISTORY_SAMPLES
 
 struct sensor
 {
@@ -76,6 +76,7 @@ struct applesmc
     struct thermal_sample history[THERMAL_HISTORY_CAPACITY];
     unsigned history_next;
     unsigned history_count;
+    unsigned history_capacity;
     
     struct sensor *sensors;
     struct fan *fans;

@@ -86,6 +86,12 @@ struct mfdconfig read_cfg(struct mfdconfig config, char *file)
         if (intbase >= 0 && intbase <= 10) config.temp_hysteresis = intbase;
         else fprintf(stderr, "Ignoring out-of-range config.temp_hysteresis (expected 0..10 C)\n");
     }
+    config.history_samples = MAX_HISTORY_SAMPLES;
+    if (config_lookup_int(cf, "config.history_samples", &intbase)) {
+        if (intbase >= 0 && intbase <= MAX_HISTORY_SAMPLES) config.history_samples = intbase;
+        else fprintf(stderr, "Ignoring out-of-range config.history_samples (expected 0..%d)\n",
+                     MAX_HISTORY_SAMPLES);
+    }
 
     if (config_lookup_int(cf, "config.log_level", &intbase))
         config.log_level = intbase;

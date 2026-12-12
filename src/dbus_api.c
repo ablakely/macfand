@@ -341,10 +341,12 @@ static int method_history(sd_bus_message *m, void *userdata, sd_bus_error *ret_e
     sd_bus_message *reply = NULL;
     int r = sd_bus_message_new_method_return(m, &reply);
     if (r < 0) return r;
+    unsigned capacity = smc->history_capacity;
+    if (capacity > THERMAL_HISTORY_CAPACITY) capacity = THERMAL_HISTORY_CAPACITY;
+    unsigned count = smc->history_count < capacity ? smc->history_count : capacity;
     r = sd_bus_message_open_container(reply, 'a', "(tdbb)");
-    for (unsigned i = 0; r >= 0 && i < smc->history_count; i++) {
-        unsigned index = (smc->history_next + THERMAL_HISTORY_CAPACITY - smc->history_count + i) %
-                         THERMAL_HISTORY_CAPACITY;
+    for (unsigned i = 0; r >= 0 && i < count; i++) {
+        unsigned index = (smc->history_next + capacity - count + i) % capacity;
         const struct thermal_sample *sample = &smc->history[index];
         r = sd_bus_message_open_container(reply, 'r', "tdbb");
         if (r >= 0) r = sd_bus_message_append(reply, "tdbb", sample->timestamp_usec,

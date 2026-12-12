@@ -132,6 +132,16 @@ void calc_fan(struct applesmc *smc, struct mfdconfig cfg)
         if (target > f->max_rpm) target = f->max_rpm;
         f->speed = target;
     }
+    unsigned capacity = cfg.history_samples < 0 ? 0U : (unsigned)cfg.history_samples;
+    if (capacity > THERMAL_HISTORY_CAPACITY) capacity = THERMAL_HISTORY_CAPACITY;
+    if (smc->history_capacity != capacity)
+        smc->history_count = smc->history_next = 0;
+    smc->history_capacity = capacity;
+    if (!capacity) {
+        smc->history_count = smc->history_next = 0;
+        return;
+    }
+    if (smc->history_next >= capacity) smc->history_next %= capacity;
     struct timespec now = {0};
     int timestamp_valid = clock_gettime(CLOCK_MONOTONIC, &now) == 0;
     struct thermal_sample *sample = &smc->history[smc->history_next];
@@ -139,8 +149,8 @@ void calc_fan(struct applesmc *smc, struct mfdconfig cfg)
     sample->valid = timestamp_valid && smc->active_sensors > 0 && isfinite(smc->temp_max);
     sample->temperature_max = sample->valid ? smc->temp_max : NAN;
     sample->emergency = smc->emergency;
-    smc->history_next = (smc->history_next + 1) % THERMAL_HISTORY_CAPACITY;
-    if (smc->history_count < THERMAL_HISTORY_CAPACITY) smc->history_count++;
+    smc->history_next = (smc->history_next + 1) % capacity;
+    if (smc->history_count < capacity) smc->history_count++;
 }
 
 int set_fan(struct applesmc *smc, struct mfdconfig cfg)

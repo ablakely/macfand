@@ -19,6 +19,7 @@
 #define SENSKEY_MAXLEN	16
 #define MAXFANS         18
 #define MAXSENSORS      100
+#define MAX_HISTORY_SAMPLES 60
 #define MACHINESDIR     "/usr/share/macfand/machines"
 
 #define max(a,b)	(a > b ? a : b)
@@ -49,6 +50,7 @@ struct mfdconfig
     int    rampdown_deadband;
     int    rampdown_step;
     int    temp_hysteresis;
+    int    history_samples;
     char   blacklist[MAX_EXCLUDE][SENSKEY_MAXLEN];
     int    blacklist_cnt;
     struct fan_ctrl fanctrl[MAXFANS];

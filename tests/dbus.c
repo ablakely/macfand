@@ -125,6 +125,7 @@ int main(void)
     struct applesmc smc = { .fan_cnt=2, .sensor_cnt=3, .active_sensors=1, .temp_max=61.5f,
                             .fans=fans, .sensors=sensors };
     smc.history_count = smc.history_next = 2;
+    smc.history_capacity = THERMAL_HISTORY_CAPACITY;
     smc.history[0] = (struct thermal_sample){.timestamp_usec=10,.temperature_max=55.0f,.valid=true};
     smc.history[1] = (struct thermal_sample){.timestamp_usec=20,.temperature_max=NAN,.valid=false,.emergency=true};
     sd_bus *service = NULL, *duplicate = NULL, *client = NULL;

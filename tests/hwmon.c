@@ -54,6 +54,7 @@ int main(int argc, char **argv)
     struct applesmc smc = {0};
     struct modelProfile profile = {0};
     struct mfdconfig defaults = {0}, cfg = {0};
+    cfg.history_samples = MAX_HISTORY_SAMPLES;
     profile.defaultcfg = &defaults;
     cfg.profile = &profile;
     profile.fanctrl[0].floor = 50;
@@ -258,6 +259,13 @@ int main(int argc, char **argv)
     assert(restore_fans(&smc) < 0); /* report and preserve failed restoration */
     assert(rmdir(fan2_mode) == 0);
     assert(unlink(fan2_target) == 0);
+    cfg.history_samples = 3;
+    for (int i = 0; i < 5; i++) calc_fan(&smc, cfg);
+    assert(smc.history_count == 3 && smc.history_next < 3);
+    cfg.history_samples = 0;
+    calc_fan(&smc, cfg);
+    assert(smc.history_capacity == 0 && smc.history_count == 0 && smc.history_next == 0);
+    cfg.history_samples = MAX_HISTORY_SAMPLES;
     for (int i = 0; i < THERMAL_HISTORY_CAPACITY + 5; i++) calc_fan(&smc, cfg);
     assert(smc.history_count == THERMAL_HISTORY_CAPACITY);
     unsigned oldest = smc.history_next;
