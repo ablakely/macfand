@@ -38,13 +38,19 @@ static int write_int(const char *path, int value)
     return ok;
 }
 
-void restore_fans(struct applesmc *smc)
+int restore_fans(struct applesmc *smc)
 {
+    int failed = 0;
     for (int i = 0; i < smc->fan_cnt; i++) {
         struct fan *f = &smc->fans[i];
-        if (f->manual_owned && write_int(f->manual_path, f->auto_mode))
-            f->manual_owned = false;
+        if (!f->manual_owned) continue;
+        if (write_int(f->manual_path, f->auto_mode)) f->manual_owned = false;
+        else {
+            fprintf(stderr, "Fan %d remains marked manually owned; firmware mode restore failed\n", f->id);
+            failed = 1;
+        }
     }
+    return failed ? -1 : 0;
 }
 
 int adjust(struct applesmc *smc, struct mfdconfig cfg)
@@ -109,7 +115,9 @@ int set_fan(struct applesmc *smc, struct mfdconfig cfg)
     }
     return 0;
 fail:
-    restore_fans(smc);
-    fprintf(stderr, "Fan control failed; returned control to firmware where possible\n");
+    if (restore_fans(smc) < 0)
+        fprintf(stderr, "Fan control failed; one or more fans could not be returned to firmware\n");
+    else
+        fprintf(stderr, "Fan control failed; returned control to firmware\n");
     return -1;
 }

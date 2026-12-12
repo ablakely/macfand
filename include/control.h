@@ -14,6 +14,6 @@
 int adjust(struct applesmc *smc, struct mfdconfig cfg);
 void calc_fan(struct applesmc *smc, struct mfdconfig cfg);
 int set_fan(struct applesmc *smc, struct mfdconfig cfg);
-void restore_fans(struct applesmc *smc);
+int restore_fans(struct applesmc *smc);
 
 #endif /* CONTROL_H_ */

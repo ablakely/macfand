@@ -4,7 +4,6 @@
 #include <string.h>
 #include <math.h>
 #include <sys/stat.h>
-#include <sys/wait.h>
 #include <unistd.h>
 #include "applesmc.h"
 #include "control.h"
@@ -117,7 +116,7 @@ int main(int argc, char **argv)
     assert(smc.fans[0].speed == 6000); /* critical override respects hardware max */
     put(argv[1], "temp1_input", "40000\n");
     put(argv[1], "temp3_input", "45000\n");
-    restore_fans(&smc);
+    assert(restore_fans(&smc) == 0);
     assert(get(smc.fans[0].manual_path) == (modern ? 2 : 0));
     assert(!smc.fans[0].manual_owned);
     /* Force target open failure after manual ownership; verify auto restoration. */
@@ -126,6 +125,32 @@ int main(int argc, char **argv)
     assert(set_fan(&smc, cfg) < 0);
     assert(get(smc.fans[0].manual_path) == (modern ? 2 : 0));
     assert(rmdir(smc.fans[0].out_path) == 0);
+
+    /* If acquisition of a later fan fails, earlier fans are restored. */
+    char fan2_mode[PATH_MAX], fan2_target[PATH_MAX];
+    put(argv[1], modern ? "fan1_target" : "fan1_output", "2000\n");
+    snprintf(fan2_mode, sizeof(fan2_mode), "%s/fan2_manual", argv[1]);
+    snprintf(fan2_target, sizeof(fan2_target), "%s/fan2_output", argv[1]);
+    if (modern) {
+        snprintf(fan2_mode, sizeof(fan2_mode), "%s/pwm2_enable", argv[1]);
+        snprintf(fan2_target, sizeof(fan2_target), "%s/fan2_target", argv[1]);
+    }
+    put(argv[1], modern ? "pwm2_enable" : "fan2_manual", modern ? "2\n" : "0\n");
+    put(argv[1], modern ? "fan2_target" : "fan2_output", "2000\n");
+    smc.fans[1] = (struct fan){.id=2, .speed=3000, .min_rpm=1000, .max_rpm=6000,
+                               .auto_mode=modern ? 2 : 0};
+    strlcpy(smc.fans[1].manual_path, fan2_mode, sizeof(smc.fans[1].manual_path));
+    strlcpy(smc.fans[1].out_path, fan2_target, sizeof(smc.fans[1].out_path));
+    smc.fan_cnt = 2;
+    assert(unlink(fan2_mode) == 0);
+    assert(mkdir(fan2_mode, 0700) == 0); /* acquisition and restore both fail */
+    assert(set_fan(&smc, cfg) < 0);
+    assert(!smc.fans[0].manual_owned);
+    assert(get(smc.fans[0].manual_path) == (modern ? 2 : 0));
+    assert(smc.fans[1].manual_owned); /* never claim failed restore succeeded */
+    assert(restore_fans(&smc) < 0); /* report and preserve failed restoration */
+    assert(rmdir(fan2_mode) == 0);
+    assert(unlink(fan2_target) == 0);
     free(smc.fans);
     free(smc.sensors);
     puts("PASS");

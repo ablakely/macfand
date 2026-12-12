@@ -12,6 +12,8 @@ Latest local rerun after discovery API changes: clean D-Bus-enabled and `WITH_DB
 
 Control failure handling now returns an error instead of calling `exit()` inside `set_fan`; the main loop stops promptly and uses orderly cleanup/restoration. The failed-target-write fixture verifies automatic mode restoration without forking or terminating the test process. D-Bus integration now exercises the production bounded-dispatch helper under four concurrent clients (4,000 requests), 2,000 serial requests, malformed arguments, unknown methods, service reconnect, and private bus restart. Both private-bus suites pass. Physical fan controls were not accessed; mbpfan remains active.
 
+Latest synthetic failure injection now covers two fans and partial acquisition: when a later fan's mode control fails, earlier acquired fans are restored. `restore_fans` returns an error and preserves manual ownership when restoration fails; logs identify the fan and explicitly report incomplete firmware restoration. Legacy and modern fixture tests pass normally and under ASan/UBSan. This confirms that process-level rollback can be attempted and reported, not that it can recover hardware when the kernel/device rejects the restore write.
+
 Profile regression suite now also verifies malformed top-level configuration exits with failure, both normally and under ASan/UBSan.
 
 Hwmon fixture now places an unrelated fan-capable chip before applesmc in class enumeration; both legacy and modern discovery tests still select the applesmc device by its `name`, under normal and ASan/UBSan runs.
@@ -98,7 +100,7 @@ Preserve `macfand-git`; audit PKGBUILD backup behavior, standard `/usr` paths, s
 
 ## Next tasks
 
-1. Add deterministic permission/error injection for hwmon reads and writes, partial acquisition, and restoration failure; distinguish actual safe automatic fallback from unverified cleanup.
+1. Add deterministic permission/error injection for sensor reads and control writes, including short writes and disappearance; current synthetic fixtures inject open failures through directory substitution but do not emulate every sysfs errno.
 2. Add sensor age thresholds and verify stale samples fail hot using synthetic monotonic-clock fixtures.
 3. Measure control-deadline jitter during sustained D-Bus traffic; current stress test verifies bounded dispatch behavior and successful service responsiveness only.
 4. Implement bounded asynchronous Polkit authorization for validated profile selection; no arbitrary fan targets or sysfs writes.
