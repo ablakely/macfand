@@ -8,6 +8,20 @@
 
 static sd_bus *server_bus;
 static volatile int server_done;
+static void *client_traffic(void *arg)
+{
+    (void)arg;
+    sd_bus *client = NULL;
+    assert(sd_bus_open_system(&client) >= 0);
+    for (int i=0; i<100; i++) {
+        sd_bus_message *reply = NULL;
+        assert(sd_bus_call_method(client, "org.maccontrol.Macfand1", "/org/maccontrol/Macfand1",
+            "org.maccontrol.Macfand1", "GetStatus", NULL, &reply, "") >= 0);
+        sd_bus_message_unref(reply);
+    }
+    sd_bus_unref(client);
+    return NULL;
+}
 static void *serve(void *arg)
 {
     (void)arg;
@@ -45,6 +59,11 @@ int main(void)
             "org.maccontrol.Macfand1", "GetVersion", NULL, &reply, "") >= 0);
         sd_bus_message_unref(reply); reply = NULL;
     }
+    sd_bus_unref(client); client = NULL;
+    assert(sd_bus_open_system(&client) >= 0); /* reconnect a client after disconnect */
+    pthread_t clients[4];
+    for (int i=0; i<4; i++) assert(pthread_create(&clients[i], NULL, client_traffic, NULL) == 0);
+    for (int i=0; i<4; i++) pthread_join(clients[i], NULL);
     sd_bus_unref(client); server_done = 1; pthread_join(thread, NULL); sd_bus_unref(service);
     return 0;
 }

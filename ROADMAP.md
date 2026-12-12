@@ -8,7 +8,7 @@ Working changes under qualification: inline bounded profile strings, improved Ma
 
 Latest verification: `make clean && make` passes warning-free; `tests/run-hwmon.sh` passes legacy and modern fixtures; `tests/run-profile.sh` passes missing/malformed/empty/unsupported profiles, overlong profile path, config sensor count/string truncation, profile array caps and MacPro5,1. The profile suite also passes with ASan+UBSan (`ASAN_OPTIONS=detect_leaks=0`); LeakSanitizer itself faults in this environment. Private D-Bus test passes GetVersion/GetStatus, duplicate name rejection, unsupported method, and 500 serial GetVersion requests. It does not yet test loss/restart/reconnection, multiple simultaneous clients, malformed signatures, or daemon cooling deadlines.
 
-Optional dependency verification: `make clean && make WITH_DBUS=0` succeeds without libsystemd linkage, followed by the default D-Bus-enabled clean build. Private bus smoke suite passes again after API documentation. The service still requires additional qualification for multiple clients, reconnect after bus restart, and integrated dispatch deadline behavior.
+Optional dependency verification: `make clean && make WITH_DBUS=0` succeeds without libsystemd linkage, followed by the default D-Bus-enabled clean build. Private-bus smoke suite now passes four concurrent clients, client disconnect/reconnect, duplicate name, unknown method and serial traffic. Main-daemon bus restart/reconnect remains untested. The control loop now uses a monotonic sensor deadline and bounds bus wait by remaining poll time; timing under load still needs end-to-end fixture measurement.
 
 ## Issue review
 

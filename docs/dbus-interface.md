@@ -24,4 +24,6 @@ Capabilities, individual fan/sensor detail, health and fault events, profile lis
 
 ## Runtime behavior
 
-The implementation uses `sd-bus` in the control thread. Each dispatch batch is capped at 32 messages. Bus connection attempts are retried at bounded intervals. Current daemon scheduling still needs deadline-based qualification under sustained traffic; private-bus tests cover responses, duplicate ownership, unknown method behavior and serial traffic, but not reconnection or true concurrent clients.
+The implementation uses `sd-bus` in the control thread. Each dispatch batch is capped at 32 messages. The monotonic next-control deadline is independent of message arrival, so traffic does not trigger extra fan writes; D-Bus wait is limited to the remaining time until the next poll. Bus connection attempts are retried at bounded two-second intervals. Private-bus tests cover responses, duplicate ownership, unknown method behavior, 500 serial calls, client disconnect/reconnect and four concurrent clients. Main-daemon bus restart/reconnect and deadline timing still need an end-to-end fixture.
+
+Build without the optional systemd development dependency using `make WITH_DBUS=0`. This omits bus registration while preserving the normal standalone control loop.

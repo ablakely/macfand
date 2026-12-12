@@ -151,10 +151,18 @@ int main(int argc, char *argv[])
 #endif
 
     running = 1;
+    struct timespec next_control = {0};
     while(running)
     {
-        adjust(smc, cf);
-        logger(smc, cf, fancy, usef);
+        struct timespec now;
+        clock_gettime(CLOCK_MONOTONIC, &now);
+        if (next_control.tv_sec == 0 || now.tv_sec > next_control.tv_sec ||
+            (now.tv_sec == next_control.tv_sec && now.tv_nsec >= next_control.tv_nsec)) {
+            adjust(smc, cf);
+            logger(smc, cf, fancy, usef);
+            next_control = now;
+            next_control.tv_sec += cf.pollingInterval;
+        }
 
         if (reload)
         {
@@ -175,7 +183,11 @@ int main(int argc, char *argv[])
 
 #ifdef WITH_DBUS
         if (bus) {
-            bus_result = macfand_bus_process(bus, (uint64_t)cf.pollingInterval * 1000000U);
+            clock_gettime(CLOCK_MONOTONIC, &now);
+            int64_t wait_usec = (int64_t)(next_control.tv_sec - now.tv_sec) * 1000000 +
+                (next_control.tv_nsec - now.tv_nsec) / 1000;
+            if (wait_usec < 0) wait_usec = 0;
+            bus_result = macfand_bus_process(bus, (uint64_t)wait_usec);
             if (bus_result < 0) {
                 fprintf(stderr, "D-Bus disconnected (%s); cooling continues without it\n", strerror(-bus_result));
                 sd_bus_unref(bus);
@@ -184,7 +196,6 @@ int main(int argc, char *argv[])
                 bus_retry.tv_sec += 2;
             }
         } else {
-            struct timespec now;
             clock_gettime(CLOCK_MONOTONIC, &now);
             if (now.tv_sec >= bus_retry.tv_sec) {
                 bus_result = macfand_bus_open(&bus, smc);
@@ -193,7 +204,11 @@ int main(int argc, char *argv[])
                     bus_retry.tv_sec += 2;
                 }
             }
-            if (!bus) sleep((unsigned int)cf.pollingInterval);
+            if (!bus) {
+                int64_t wait_usec = (int64_t)(next_control.tv_sec - now.tv_sec) * 1000000 +
+                    (next_control.tv_nsec - now.tv_nsec) / 1000;
+                if (wait_usec > 0) usleep((useconds_t)wait_usec);
+            }
         }
 #else
         sleep((unsigned int)cf.pollingInterval);
