@@ -4,9 +4,9 @@ cd "$(dirname "$0")/.."
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT HUP INT TERM
 mkdir -p "$tmp/hwmon"
-cc -std=gnu99 -Wall -Wextra -Iinclude \
+cc -std=gnu99 -Wall -Wextra ${CFLAGS:-} -Iinclude \
     "-DHWMON_DIR=\"$tmp/hwmon\"" \
-    tests/hwmon.c src/applesmc.c src/control.c src/util.c -lm -o "$tmp/test"
+    tests/hwmon.c src/applesmc.c src/control.c src/util.c -lm ${LDFLAGS:-} -o "$tmp/test"
 
 for abi in legacy modern; do
     mkdir -p "$tmp/hwmon/hwmon0/device"

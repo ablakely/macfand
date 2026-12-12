@@ -3,6 +3,9 @@
 #include <stdlib.h>
 #include <string.h>
 #include <math.h>
+#include <sys/stat.h>
+#include <sys/wait.h>
+#include <unistd.h>
 #include "applesmc.h"
 #include "control.h"
 
@@ -63,6 +66,15 @@ int main(int argc, char **argv)
     read_sensors(&smc, cfg);
     calc_fan(&smc, cfg);
     assert(smc.fans[0].speed == 6000); /* missing required GPU sensor */
+    put(argv[1], "temp3_input", "not-a-number\n");
+    read_sensors(&smc, cfg);
+    calc_fan(&smc, cfg);
+    assert(smc.fans[0].speed == 6000); /* malformed observation fails hot */
+    put(argv[1], "temp3_input", "55000\n");
+    assert(unlink(smc.sensors[1].fname) == 0); /* sensor disappears after discovery */
+    read_sensors(&smc, cfg);
+    calc_fan(&smc, cfg);
+    assert(smc.fans[0].speed == 6000);
     put(argv[1], "temp3_input", "45000\n");
     put(argv[1], "temp1_input", "40000\n");
     read_sensors(&smc, cfg);
@@ -71,6 +83,17 @@ int main(int argc, char **argv)
     restore_fans(&smc);
     assert(get(smc.fans[0].manual_path) == (modern ? 2 : 0));
     assert(!smc.fans[0].manual_owned);
+    /* Force target open failure after manual ownership; verify auto restoration. */
+    assert(unlink(smc.fans[0].out_path) == 0);
+    assert(mkdir(smc.fans[0].out_path, 0700) == 0);
+    pid_t child = fork();
+    assert(child >= 0);
+    if (child == 0) set_fan(&smc, cfg);
+    int status;
+    assert(waitpid(child, &status, 0) == child);
+    assert(WIFEXITED(status) && WEXITSTATUS(status) == EXIT_FAILURE);
+    assert(get(smc.fans[0].manual_path) == (modern ? 2 : 0));
+    assert(rmdir(smc.fans[0].out_path) == 0);
     free(smc.fans);
     free(smc.sensors);
     puts("PASS");
