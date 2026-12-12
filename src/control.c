@@ -47,11 +47,11 @@ void restore_fans(struct applesmc *smc)
     }
 }
 
-void adjust(struct applesmc *smc, struct mfdconfig cfg)
+int adjust(struct applesmc *smc, struct mfdconfig cfg)
 {
     read_sensors(smc, cfg);
     calc_fan(smc, cfg);
-    set_fan(smc, cfg);
+    return set_fan(smc, cfg);
 }
 
 void calc_fan(struct applesmc *smc, struct mfdconfig cfg)
@@ -93,7 +93,7 @@ void calc_fan(struct applesmc *smc, struct mfdconfig cfg)
     }
 }
 
-void set_fan(struct applesmc *smc, struct mfdconfig cfg)
+int set_fan(struct applesmc *smc, struct mfdconfig cfg)
 {
     (void)cfg;
     for (int i = 0; i < smc->fan_cnt; i++) {
@@ -107,9 +107,9 @@ void set_fan(struct applesmc *smc, struct mfdconfig cfg)
         f->last_target = f->speed;
         f->target_valid = true;
     }
-    return;
+    return 0;
 fail:
     restore_fans(smc);
-    fprintf(stderr, "Fan control failed; returned control to SMC where possible\n");
-    exit(EXIT_FAILURE);
+    fprintf(stderr, "Fan control failed; returned control to firmware where possible\n");
+    return -1;
 }

@@ -6,6 +6,8 @@ Treat the MacControl roadmap in `ROADMAP.md` as active authorization. After a ta
 
 A passing build, passing tests, a completed feature, a checkpoint, a roadmap update, or identifying the next task is never by itself a reason to stop. Continue execution after progress reports. If one work package is blocked, continue independent authorized work. Stop only when authorized work is complete, all remaining work is genuinely blocked, the owner requests a stop, or an enforced execution/resource limit prevents further work.
 
+After publishing a checkpoint or sending a progress update, immediately resume the next unfinished roadmap task. Never end a development turn with a status-only response while authorized implementation work remains. Keep `mbpfan` active and use synthetic fixtures for all fan-control mutation tests.
+
 Inspect `git status` before edits and preserve owner changes. Do not merge into `master`. Request escalation for necessary Git metadata operations when the workspace blocks them.
 
 ## Hardware safety

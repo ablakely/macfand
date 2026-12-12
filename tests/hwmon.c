@@ -56,7 +56,7 @@ int main(int argc, char **argv)
     calc_fan(&smc, cfg);
     assert(smc.fans[0].speed == 4000);
     assert(!smc.emergency);
-    set_fan(&smc, cfg);
+    assert(set_fan(&smc, cfg) == 0);
     assert(get(smc.fans[0].manual_path) == 1);
     assert(get(smc.fans[0].out_path) == 4000);
     put(argv[1], "temp3_input", "90000\n");
@@ -123,12 +123,7 @@ int main(int argc, char **argv)
     /* Force target open failure after manual ownership; verify auto restoration. */
     assert(unlink(smc.fans[0].out_path) == 0);
     assert(mkdir(smc.fans[0].out_path, 0700) == 0);
-    pid_t child = fork();
-    assert(child >= 0);
-    if (child == 0) set_fan(&smc, cfg);
-    int status;
-    assert(waitpid(child, &status, 0) == child);
-    assert(WIFEXITED(status) && WEXITSTATUS(status) == EXIT_FAILURE);
+    assert(set_fan(&smc, cfg) < 0);
     assert(get(smc.fans[0].manual_path) == (modern ? 2 : 0));
     assert(rmdir(smc.fans[0].out_path) == 0);
     free(smc.fans);

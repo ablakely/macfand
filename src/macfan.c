@@ -167,11 +167,15 @@ int main(int argc, char *argv[])
         clock_gettime(CLOCK_MONOTONIC, &now);
         if (next_control.tv_sec == 0 || now.tv_sec > next_control.tv_sec ||
             (now.tv_sec == next_control.tv_sec && now.tv_nsec >= next_control.tv_nsec)) {
-            adjust(smc, cf);
+            if (adjust(smc, cf) < 0) {
+                fprintf(stderr, "Fan control failed; stopping daemon safely\n");
+                running = 0;
+            }
             logger(smc, cf, fancy, usef);
             next_control = now;
             next_control.tv_sec += cf.pollingInterval;
         }
+        if (!running) break;
 
         if (reload)
         {

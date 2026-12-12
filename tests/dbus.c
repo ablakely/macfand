@@ -2,19 +2,20 @@
 #include <math.h>
 #include <assert.h>
 #include <pthread.h>
+#include <stdatomic.h>
 #include <systemd/sd-bus.h>
 #include "applesmc.h"
 #include "dbus_api.h"
 
 static sd_bus *server_bus;
-static volatile int server_done;
+static _Atomic int server_done;
 
 static void *client_traffic(void *arg)
 {
     (void)arg;
     sd_bus *client = NULL;
     assert(sd_bus_open_system(&client) >= 0);
-    for (int i=0; i<100; i++) {
+    for (int i=0; i<1000; i++) {
         sd_bus_message *reply = NULL;
         assert(sd_bus_call_method(client, "org.maccontrol.Macfand1", "/org/maccontrol/Macfand1",
             "org.maccontrol.Macfand1", "GetStatus", NULL, &reply, "") >= 0);
@@ -27,7 +28,7 @@ static void *client_traffic(void *arg)
 static void *serve(void *arg)
 {
     (void)arg;
-    while (!server_done) { sd_bus_process(server_bus, NULL); sd_bus_wait(server_bus, 100000); }
+    while (!atomic_load(&server_done)) assert(macfand_bus_process(server_bus, 100000) >= 0);
     return NULL;
 }
 
@@ -86,7 +87,9 @@ int main(void)
     sd_bus_message_unref(reply); reply = NULL;
     assert(sd_bus_call_method(client, "org.maccontrol.Macfand1", "/org/maccontrol/Macfand1",
         "org.maccontrol.Macfand1", "NoSuchMethod", NULL, &reply, "") < 0);
-    for (int i=0; i<500; i++) {
+    assert(sd_bus_call_method(client, "org.maccontrol.Macfand1", "/org/maccontrol/Macfand1",
+        "org.maccontrol.Macfand1", "GetVersion", NULL, &reply, "s", "unexpected") < 0);
+    for (int i=0; i<2000; i++) {
         assert(sd_bus_call_method(client, "org.maccontrol.Macfand1", "/org/maccontrol/Macfand1",
             "org.maccontrol.Macfand1", "GetVersion", NULL, &reply, "") >= 0);
         sd_bus_message_unref(reply); reply = NULL;
@@ -97,21 +100,21 @@ int main(void)
     for (int i=0; i<4; i++) assert(pthread_create(&clients[i], NULL, client_traffic, NULL) == 0);
     for (int i=0; i<4; i++) pthread_join(clients[i], NULL);
     sd_bus_unref(client);
-    server_done = 1;
+    atomic_store(&server_done, 1);
     pthread_join(thread, NULL);
     sd_bus_close(service);
     sd_bus_unref(service);
     service = NULL;
     assert(macfand_bus_open(&service, &smc) >= 0); /* service reconnect and re-register */
     server_bus = service;
-    server_done = 0;
+    atomic_store(&server_done, 0);
     assert(pthread_create(&thread, NULL, serve, NULL) == 0);
     assert(sd_bus_open_system(&client) >= 0);
     assert(sd_bus_call_method(client, "org.maccontrol.Macfand1", "/org/maccontrol/Macfand1",
         "org.maccontrol.Macfand1", "GetVersion", NULL, &reply, "") >= 0);
     sd_bus_message_unref(reply);
     sd_bus_unref(client);
-    server_done = 1;
+    atomic_store(&server_done, 1);
     pthread_join(thread, NULL);
     sd_bus_unref(service);
     return 0;

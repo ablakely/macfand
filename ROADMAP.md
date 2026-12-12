@@ -2,13 +2,15 @@
 
 ## Current checkpoint
 
-Branch: `dev-applesmc-hwmon-safety`. The current qualification work is in progress; the next checkpoint will include safe error propagation from discovery and sensor enumeration plus rejected-hardware fixtures. `master` is unchanged.
+Branch: `dev-applesmc-hwmon-safety`, checkpoint `47a6b72` pushed. Follow-up control lifecycle and D-Bus traffic work is in progress; `master` is unchanged.
 
 Candidate now has synthetic qualification only. It has not been activated against physical fans. The active physical cooling service remains mbpfan. No kernel or production hardware state has been modified.
 
 Latest verification: clean default build warning-free; optional `WITH_DBUS=0` build succeeds; `-fanalyzer` build reports no findings. `tests/run-hwmon.sh`, `tests/run-profile.sh`, `tests/run-dbus.sh`, and `tests/run-daemon-bus.sh` pass. Hwmon fixtures cover legacy/modern control, unrelated competing hwmon chip discovery, invalid/malformed temperature, disappearance, failed target write after manual acquisition, restoration, bounds, emergency behavior, and rampdown policy. Profile tests cover malformed top-level config, missing/malformed/empty/unsupported profiles, path traversal, long paths/strings, list caps, and MacPro5,1. Sanitizer suites pass with `ASAN_OPTIONS=detect_leaks=0`; LeakSanitizer faults in this environment. Private bus tests cover API signatures, duplicate ownership, unknown method, serial and concurrent clients, client disconnect, and service reconnect. End-to-end synthetic daemon test restarts its private bus and confirms daemon re-registration and automatic mode restoration.
 
 Latest local rerun after discovery API changes: clean D-Bus-enabled and `WITH_DBUS=0` builds pass; profile, legacy/modern hwmon and discovery failure fixtures pass; discovery/profile/hwmon sanitizer runs pass with leak detection disabled; `run-dbus.sh` and `run-daemon-bus.sh` pass with private-socket permission. GCC `-fanalyzer` reports no findings in `applesmc.c` and `macfan.c`. Discovery failures now return to the caller with allocations cleared, and sensor enumeration returns an error instead of calling `exit()`; main performs cleanup on either failure. New fixtures cover contradictory fan bounds, sparse fan IDs, missing writable controls, and no usable temperature sensors. Physical control remains untested and inactive; mbpfan remains the active physical controller.
+
+Control failure handling now returns an error instead of calling `exit()` inside `set_fan`; the main loop stops promptly and uses orderly cleanup/restoration. The failed-target-write fixture verifies automatic mode restoration without forking or terminating the test process. D-Bus integration now exercises the production bounded-dispatch helper under four concurrent clients (4,000 requests), 2,000 serial requests, malformed arguments, unknown methods, service reconnect, and private bus restart. Both private-bus suites pass. Physical fan controls were not accessed; mbpfan remains active.
 
 Profile regression suite now also verifies malformed top-level configuration exits with failure, both normally and under ASan/UBSan.
 
@@ -98,7 +100,7 @@ Preserve `macfand-git`; audit PKGBUILD backup behavior, standard `/usr` paths, s
 
 1. Add deterministic permission/error injection for hwmon reads and writes, partial acquisition, and restoration failure; distinguish actual safe automatic fallback from unverified cleanup.
 2. Add sensor age thresholds and verify stale samples fail hot using synthetic monotonic-clock fixtures.
-3. Measure D-Bus request load against control-deadline jitter and extend sustained multi-client traffic tests.
+3. Measure control-deadline jitter during sustained D-Bus traffic; current stress test verifies bounded dispatch behavior and successful service responsiveness only.
 4. Implement bounded asynchronous Polkit authorization for validated profile selection; no arbitrary fan targets or sysfs writes.
 5. Implement capability-aware named thermal policies and explicit hysteresis, preserving immediate emergency override.
 6. Continue lifecycle/concurrency audit, then package/policy qualification and remaining MacControl contracts.
