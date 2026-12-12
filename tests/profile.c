@@ -59,6 +59,12 @@ int main(int argc, char **argv)
         free(cfg.modelID);
         return 0;
     }
+    if (!strcmp(argv[2], "configpathbad")) {
+        struct mfdconfig parsed = read_cfg(cfg, argv[1]);
+        assert(!parsed.valid); /* never use a truncated profile directory */
+        free(cfg.modelID);
+        return 0;
+    }
     if (!strcmp(argv[2], "configbadgroup")) {
         struct mfdconfig parsed = read_cfg(cfg, argv[1]);
         assert(!parsed.valid);

@@ -82,8 +82,13 @@ struct mfdconfig read_cfg(struct mfdconfig config, char *file)
 
     if (config_lookup_string(cf, "config.profileDir", &base))
     {
-        if (base != NULL && *base)
-        {
+        if (!base || !*base) {
+            fprintf(stderr, "Invalid config.profileDir (path is empty)\n");
+            valid = 0;
+        } else if (strnlen(base, sizeof(config.profileDir)) >= sizeof(config.profileDir)) {
+            fprintf(stderr, "Invalid config.profileDir (path exceeds PATH_MAX)\n");
+            valid = 0;
+        } else {
             strlcpy(config.profileDir, base, sizeof(config.profileDir));
         }
     }
