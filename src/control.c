@@ -49,7 +49,8 @@ static int write_int(const char *path, int value)
     int len = snprintf(buf, sizeof(buf), "%d\n", value);
     int fd = open(path, O_WRONLY);
     if (fd < 0) { perror(path); return 0; }
-    ssize_t n = write(fd, buf, len);
+    ssize_t n;
+    do { n = write(fd, buf, (size_t)len); } while (n < 0 && errno == EINTR);
     int ok = n == len;
     if (!ok) fprintf(stderr, "Failed to write %s\n", path);
     if (close(fd)) { perror(path); ok = 0; }

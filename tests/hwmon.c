@@ -3,6 +3,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <math.h>
+#include <errno.h>
 #include <sys/stat.h>
 #include <sys/types.h>
 #include <unistd.h>
@@ -10,9 +11,15 @@
 #include "control.h"
 
 static int inject_short_write;
+static int inject_eintr_write;
 ssize_t __real_write(int fd, const void *buffer, size_t length);
 ssize_t __wrap_write(int fd, const void *buffer, size_t length)
 {
+    if (inject_eintr_write && length > 2) {
+        inject_eintr_write = 0;
+        errno = EINTR;
+        return -1;
+    }
     if (inject_short_write && length > 2) {
         inject_short_write = 0;
         return (ssize_t)length - 1;
@@ -178,6 +185,13 @@ int main(int argc, char **argv)
     assert(restore_fans(&smc) == 0);
     assert(get(smc.fans[0].manual_path) == (modern ? 2 : 0));
     assert(!smc.fans[0].manual_owned);
+    inject_eintr_write = 1;
+    assert(set_fan(&smc, cfg) == 0); /* interrupted target write retries successfully */
+    assert(!inject_eintr_write);
+    assert(smc.fans[0].manual_owned);
+    assert(get(smc.fans[0].out_path) == smc.fans[0].speed);
+    assert(restore_fans(&smc) == 0);
+    assert(get(smc.fans[0].manual_path) == (modern ? 2 : 0));
     /* Control target disappears after discovery but before the first write. */
     assert(unlink(smc.fans[0].out_path) == 0);
     assert(set_fan(&smc, cfg) < 0);
