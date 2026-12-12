@@ -24,7 +24,7 @@ printf 'TCXC\n' > "$hw/hwmon0/temp1_label"
 printf '50000\n' > "$hw/hwmon0/temp1_input"
 
 cat > "$tmp/macfand.conf" <<EOF
-config: { modelID = "test1,1"; profileDir = "$tmp/profiles"; polling_interval = 1; };
+config: { modelID = "test1,1"; profileDir = "$tmp/profiles"; polling_interval = 30; };
 EOF
 cat > "$tmp/profiles/test1,1.conf" <<'EOF'
 profile = { sensor_desc = ({ sensor = "TCXC"; value = "CPU"; }); fan_desc = ({ num = 1; value = "Fan"; }); };
@@ -114,6 +114,11 @@ if DBUS_SYSTEM_BUS_ADDRESS="unix:path=$tmp/bus" "$tmp/macfand-test" -n -d >"$tmp
 fi
 
 # SIGHUP re-execs in place; PID and instance ownership must remain continuous.
+# Restore a short interval for the deadline/flood test after proving startup bus
+# reconnection is not delayed by this daemon's 30-second cooling interval.
+cat > "$tmp/macfand.conf" <<EOF
+config: { modelID = "test1,1"; profileDir = "$tmp/profiles"; polling_interval = 1; };
+EOF
 kill -HUP "$daemonpid"
 i=0
 until call_version 2>/dev/null; do

@@ -399,9 +399,22 @@ int main(int argc, char *argv[])
                 }
             }
             if (!bus) {
-                int64_t wait_usec = (int64_t)(next_control.tv_sec - now.tv_sec) * 1000000 +
-                    (next_control.tv_nsec - now.tv_nsec) / 1000;
-                if (wait_usec > 0) usleep((useconds_t)wait_usec);
+                struct timespec wake = next_control;
+                if (bus_retry.tv_sec < wake.tv_sec ||
+                    (bus_retry.tv_sec == wake.tv_sec && bus_retry.tv_nsec < wake.tv_nsec))
+                    wake = bus_retry;
+                if (wake.tv_sec > now.tv_sec ||
+                    (wake.tv_sec == now.tv_sec && wake.tv_nsec > now.tv_nsec)) {
+                    int wait_result;
+                    do {
+                        wait_result = clock_nanosleep(CLOCK_MONOTONIC, TIMER_ABSTIME, &wake, NULL);
+                    } while (wait_result == EINTR && running && !reload);
+                    if (wait_result && wait_result != EINTR) {
+                        errno = wait_result;
+                        perror("macfand monotonic wait");
+                        sleep(1);
+                    }
+                }
             }
         }
 #else
