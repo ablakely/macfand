@@ -9,6 +9,7 @@
 #include <systemd/sd-bus.h>
 #include "applesmc.h"
 #include "dbus_api.h"
+#include "util.h"
 
 static sd_bus *server_bus;
 static _Atomic int server_done;
@@ -184,6 +185,14 @@ int main(void)
     assert(strstr(status, "\"model_id\":\"MacBookPro11,5\""));
     assert(strstr(status, "\"profile_model_id\":\"macbookpro11,5\""));
     sd_bus_message_unref(reply); reply = NULL;
+    smc.detected_model_id[0] = '\0';
+    assert(sd_bus_call_method(client, "org.maccontrol.Macfand1", "/org/maccontrol/Macfand1",
+        "org.maccontrol.Macfand1", "GetStatus", NULL, &reply, "") >= 0);
+    assert(sd_bus_message_read(reply, "s", &status) > 0);
+    assert(strstr(status, "\"model_id\":null"));
+    assert(strstr(status, "\"profile_model_id\":\"macbookpro11,5\""));
+    sd_bus_message_unref(reply); reply = NULL;
+    strlcpy(smc.detected_model_id, "MacBookPro11,5", sizeof(smc.detected_model_id));
 
     const char *methods[] = {"GetCapabilities", "GetFans", "GetSensors", "GetHistory"};
     const char *signatures[] = {"as", "a(iiiiibb)", "a(isdbt)", "a(tdbb)"};
