@@ -27,10 +27,75 @@ static int method_status(sd_bus_message *m, void *userdata, sd_bus_error *ret_er
     return sd_bus_reply_method_return(m, "s", json);
 }
 
+static int method_capabilities(sd_bus_message *m, void *userdata, sd_bus_error *ret_error)
+{
+    (void)userdata; (void)ret_error;
+    sd_bus_message *reply = NULL;
+    int r = sd_bus_message_new_method_return(m, &reply);
+    if (r < 0) return r;
+    r = sd_bus_message_open_container(reply, 'a', "s");
+    if (r >= 0) r = sd_bus_message_append(reply, "s", "fan.control");
+    if (r >= 0) r = sd_bus_message_append(reply, "s", "fan.actual-rpm");
+    if (r >= 0) r = sd_bus_message_append(reply, "s", "sensor.temperature");
+    if (r >= 0) r = sd_bus_message_append(reply, "s", "thermal.emergency-override");
+    if (r >= 0) r = sd_bus_message_close_container(reply);
+    if (r >= 0) r = sd_bus_send(sd_bus_message_get_bus(m), reply, NULL);
+    sd_bus_message_unref(reply);
+    return r;
+}
+
+static int method_fans(sd_bus_message *m, void *userdata, sd_bus_error *ret_error)
+{
+    (void)ret_error;
+    struct applesmc *smc = userdata;
+    sd_bus_message *reply = NULL;
+    int r = sd_bus_message_new_method_return(m, &reply);
+    if (r < 0) return r;
+    r = sd_bus_message_open_container(reply, 'a', "(iiiiibb)");
+    for (int i = 0; r >= 0 && i < smc->fan_cnt; i++) {
+        struct fan *f = &smc->fans[i];
+        r = sd_bus_message_open_container(reply, 'r', "iiiiibb");
+        if (r >= 0) r = sd_bus_message_append(reply, "iiiiibb", f->id, f->speed, f->actual_rpm,
+                                               f->min_rpm, f->max_rpm, f->actual_valid, f->manual_owned);
+        if (r >= 0) r = sd_bus_message_close_container(reply);
+    }
+    if (r >= 0) r = sd_bus_message_close_container(reply);
+    if (r >= 0) r = sd_bus_send(sd_bus_message_get_bus(m), reply, NULL);
+    sd_bus_message_unref(reply);
+    return r;
+}
+
+static int method_sensors(sd_bus_message *m, void *userdata, sd_bus_error *ret_error)
+{
+    (void)ret_error;
+    struct applesmc *smc = userdata;
+    sd_bus_message *reply = NULL;
+    int r = sd_bus_message_new_method_return(m, &reply);
+    if (r < 0) return r;
+    r = sd_bus_message_open_container(reply, 'a', "(isdb)");
+    if (r < 0) {
+        sd_bus_message_unref(reply);
+        return sd_bus_reply_method_errorf(m, "org.maccontrol.Macfand1.Error.Internal", "could not build sensor reply");
+    }
+    for (int i = 0; r >= 0 && i < smc->sensor_cnt; i++) {
+        struct sensor *s = &smc->sensors[i];
+        r = sd_bus_message_open_container(reply, 'r', "isdb");
+        if (r >= 0) r = sd_bus_message_append(reply, "isdb", s->id, s->key, (double)s->value, s->valid);
+        if (r >= 0) r = sd_bus_message_close_container(reply);
+    }
+    if (r >= 0) r = sd_bus_message_close_container(reply);
+    if (r >= 0) r = sd_bus_send(sd_bus_message_get_bus(m), reply, NULL);
+    sd_bus_message_unref(reply);
+    return r;
+}
+
 static const sd_bus_vtable vtable[] = {
     SD_BUS_VTABLE_START(0),
     SD_BUS_METHOD("GetVersion", "", "ss", method_version, SD_BUS_VTABLE_UNPRIVILEGED),
     SD_BUS_METHOD("GetStatus", "", "s", method_status, SD_BUS_VTABLE_UNPRIVILEGED),
+    SD_BUS_METHOD("GetCapabilities", "", "as", method_capabilities, SD_BUS_VTABLE_UNPRIVILEGED),
+    SD_BUS_METHOD("GetFans", "", "a(iiiiibb)", method_fans, SD_BUS_VTABLE_UNPRIVILEGED),
+    SD_BUS_METHOD("GetSensors", "", "a(isdb)", method_sensors, SD_BUS_VTABLE_UNPRIVILEGED),
     SD_BUS_VTABLE_END
 };
 

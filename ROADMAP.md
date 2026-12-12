@@ -14,6 +14,8 @@ Packaging follow-up: unified the profile location at `/usr/share/macfand/machine
 
 Optional dependency verification: `make clean && make WITH_DBUS=0` succeeds without libsystemd linkage, followed by the default D-Bus-enabled clean build. Private-bus smoke suite now passes four concurrent clients, client disconnect/reconnect, duplicate name, unknown method and serial traffic. Main-daemon bus restart/reconnect remains untested. The control loop now uses a monotonic sensor deadline and bounds bus wait by remaining poll time; timing under load still needs end-to-end fixture measurement.
 
+Read-only API expanded with typed `GetCapabilities`, `GetFans` and `GetSensors` methods. Fan data separates requested target from observed RPM and includes validity and manual-ownership booleans. Typed arrays were checked against signatures in the private-bus integration test. Sensor freshness timestamps and daemon-level bus-restart tests remain open.
+
 ## Issue review
 
 - [#19](https://github.com/ablakely/macfand/issues/19): verified against the upstream applesmc hwmon conversion patch: temperature inputs/labels remain standard, fan output becomes `fanN_target`, manual control becomes `pwmN_enable`, and `fanN_safe` remains a nonstandard extra attribute. Applesmc automatic/manual values are 2/1, matching this candidate. Fixture gaps remain for disappearing attributes, permissions and multiple hwmon devices.

@@ -1,13 +1,14 @@
 #include <string.h>
+#include <math.h>
 #include <assert.h>
 #include <pthread.h>
-#include <unistd.h>
 #include <systemd/sd-bus.h>
 #include "applesmc.h"
 #include "dbus_api.h"
 
 static sd_bus *server_bus;
 static volatile int server_done;
+
 static void *client_traffic(void *arg)
 {
     (void)arg;
@@ -22,6 +23,7 @@ static void *client_traffic(void *arg)
     sd_bus_unref(client);
     return NULL;
 }
+
 static void *serve(void *arg)
 {
     (void)arg;
@@ -31,7 +33,12 @@ static void *serve(void *arg)
 
 int main(void)
 {
-    struct applesmc smc = { .fan_cnt=2, .sensor_cnt=4, .active_sensors=1, .temp_max=61.5f };
+    struct fan fans[2] = {{.id=1,.speed=2100,.actual_rpm=2000,.min_rpm=1000,.max_rpm=6000,.actual_valid=true,.manual_owned=true},
+                          {.id=2,.speed=3200,.actual_rpm=-1,.min_rpm=1500,.max_rpm=6500,.actual_valid=false}};
+    struct sensor sensors[2] = {{.id=1,.valid=true,.value=61.5f}, {.id=3,.valid=false,.value=NAN}};
+    strcpy(sensors[0].key, "TCXC"); strcpy(sensors[1].key, "TG0D");
+    struct applesmc smc = { .fan_cnt=2, .sensor_cnt=2, .active_sensors=1, .temp_max=61.5f,
+                            .fans=fans, .sensors=sensors };
     sd_bus *service = NULL, *duplicate = NULL, *client = NULL;
     assert(macfand_bus_open(&service, &smc) >= 0);
     server_bus = service;
@@ -51,7 +58,16 @@ int main(void)
     const char *status;
     assert(sd_bus_message_read(reply, "s", &status) > 0);
     assert(strstr(status, "\"fan_count\":2"));
-    sd_bus_message_unref(reply);
+    sd_bus_message_unref(reply); reply = NULL;
+
+    const char *methods[] = {"GetCapabilities", "GetFans", "GetSensors"};
+    const char *signatures[] = {"as", "a(iiiiibb)", "a(isdb)"};
+    for (int i=0; i<3; i++) {
+        assert(sd_bus_call_method(client, "org.maccontrol.Macfand1", "/org/maccontrol/Macfand1",
+            "org.maccontrol.Macfand1", methods[i], NULL, &reply, "") >= 0);
+        assert(!strcmp(sd_bus_message_get_signature(reply, true), signatures[i]));
+        sd_bus_message_unref(reply); reply = NULL;
+    }
     assert(sd_bus_call_method(client, "org.maccontrol.Macfand1", "/org/maccontrol/Macfand1",
         "org.maccontrol.Macfand1", "NoSuchMethod", NULL, &reply, "") < 0);
     for (int i=0; i<500; i++) {
@@ -60,7 +76,7 @@ int main(void)
         sd_bus_message_unref(reply); reply = NULL;
     }
     sd_bus_unref(client); client = NULL;
-    assert(sd_bus_open_system(&client) >= 0); /* reconnect a client after disconnect */
+    assert(sd_bus_open_system(&client) >= 0);
     pthread_t clients[4];
     for (int i=0; i<4; i++) assert(pthread_create(&clients[i], NULL, client_traffic, NULL) == 0);
     for (int i=0; i<4; i++) pthread_join(clients[i], NULL);

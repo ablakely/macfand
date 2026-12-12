@@ -27,8 +27,11 @@ struct fan
 {
     int  id;
     char out_path[PATH_MAX];
+    char input_path[PATH_MAX];
     char manual_path[PATH_MAX];
     int  speed;
+    int actual_rpm;
+    bool actual_valid;
     int min_rpm, max_rpm;
     int auto_mode;
     bool manual_owned;

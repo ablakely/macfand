@@ -123,6 +123,7 @@ void find_applesmc(struct applesmc *smc)
         fan->id = i;
         fan->min_rpm = lo;
         fan->max_rpm = hi;
+        attr(fan->input_path, smc->path, "fan%d_input", i);
         attr(fan->out_path, smc->path, "fan%d_target", i);
         attr(fan->manual_path, smc->path, "pwm%d_enable", i);
         if (access(fan->out_path, F_OK) == 0 && access(fan->manual_path, F_OK) == 0) {
@@ -199,6 +200,9 @@ void read_sensors(struct applesmc *smc, struct mfdconfig cfg)
             smc->temp_max = s->value;
     }
     smc->temp_avg = smc->active_sensors ? sum / smc->active_sensors : NAN;
+    for (int i = 0; i < smc->fan_cnt; i++)
+        smc->fans[i].actual_valid = read_int(smc->fans[i].input_path, &smc->fans[i].actual_rpm) &&
+            smc->fans[i].actual_rpm >= 0;
     for (int i = 0; i < smc->fan_cnt; i++) {
         const struct fan_ctrl *c = cfg.fanctrl[i].sensor_cnt ? &cfg.fanctrl[i] : &cfg.profile->fanctrl[i];
         float peak = NAN;

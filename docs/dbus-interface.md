@@ -15,12 +15,15 @@ The interface is additive within an API major version. A future incompatible met
 |---|---|---|---|
 | `GetVersion` | none | `ss`: daemon version, API version | unprivileged |
 | `GetStatus` | none | `s`: JSON object containing fan count, sensor count, active sensor count, and maximum temperature in Celsius or `null` | unprivileged |
+| `GetCapabilities` | none | `as`: supported capability identifiers | unprivileged |
+| `GetFans` | none | `a(iiiiibb)`: fan ID, requested target, observed RPM, hardware minimum, hardware maximum, observed-RPM-valid, daemon-owns-manual-control | unprivileged |
+| `GetSensors` | none | `a(isdb)`: sparse hwmon sensor ID, sensor key, latest Celsius value, reading-valid | unprivileged |
 
 The JSON shape is preliminary and not yet declared stable. Clients should tolerate additional keys. Numeric temperatures are cached from the latest completed control-loop sensor read; absent observations are `null`, never zero.
 
 ## Not implemented yet
 
-Capabilities, individual fan/sensor detail, health and fault events, profile listing/selection, configuration reload, automatic-control requests, Polkit authorization, rate limiting, and compatibility tests are still pending. No client mutation method exists, and clients must not write sysfs directly. D-Bus is an optional integration path: losing the bus does not stop the daemon's cooling loop.
+Health and fault events, sensor freshness timestamps, profile listing/selection, configuration reload, automatic-control requests, Polkit authorization, rate limiting, and further compatibility tests are still pending. No client mutation method exists, and clients must not write sysfs directly. D-Bus is an optional integration path: losing the bus does not stop the daemon's cooling loop.
 
 ## Runtime behavior
 
