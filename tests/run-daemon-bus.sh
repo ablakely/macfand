@@ -36,7 +36,8 @@ cc -std=gnu99 -Wall -Wextra ${CFLAGS:-} -Iinclude -DWITH_DBUS \
     "-DPROC_DIR=\"$tmp/proc\"" \
     "-DPID_FILE=\"$tmp/macfand.pid\"" \
     src/applesmc.c src/config.c src/control.c src/dbus_api.c src/logger.c \
-    src/macfan.c src/util.c tests/fail-calloc.c -Wl,--wrap=calloc -lconfig -lm $(pkg-config --cflags --libs libsystemd) \
+    src/macfan.c src/util.c tests/fail-calloc.c tests/fail-clock.c \
+    -Wl,--wrap=calloc -Wl,--wrap=clock_gettime -lconfig -lm $(pkg-config --cflags --libs libsystemd) \
     ${LDFLAGS:-} -o "$tmp/macfand-test"
 cc -std=gnu99 -Wall -Wextra ${CFLAGS:-} $(pkg-config --cflags libsystemd) tests/dbus-flood.c \
     $(pkg-config --libs libsystemd) ${LDFLAGS:-} -o "$tmp/dbus-flood"
@@ -192,6 +193,32 @@ printf 'not a valid config {' > "$tmp/macfand.conf"
 kill -HUP "$daemonpid"
 wait "$daemonpid" || true
 daemonpid=
+[ "$(cat "$hw/hwmon0/pwm1_enable")" = 2 ]
+[ ! -e "$tmp/macfand.pid" ]
+
+# A monotonic-clock failure must take the ordinary restoration and cleanup path
+# rather than continuing with an undefined deadline or sleeping past it.
+cat > "$tmp/macfand.conf" <<EOF
+config: { modelID = "test1,1"; profileDir = "$tmp/profiles"; polling_interval = 1; };
+EOF
+clock_failure="$tmp/fail-clock.now"
+rm -f "$clock_failure"
+MACFAND_FAIL_CLOCK_FILE="$clock_failure" DBUS_SYSTEM_BUS_ADDRESS="unix:path=$tmp/bus" \
+    "$tmp/macfand-test" -n -d >"$tmp/clock-failure.log" 2>&1 &
+daemonpid=$!
+i=0
+until call_version 2>/dev/null; do
+    kill -0 "$daemonpid"
+    [ "$i" -lt 100 ] || { cat "$tmp/clock-failure.log" >&2; exit 1; }
+    sleep 0.05; i=$((i+1))
+done
+touch "$clock_failure"
+if wait "$daemonpid"; then
+    echo 'daemon unexpectedly continued after monotonic clock failure' >&2
+    exit 1
+fi
+daemonpid=
+grep -q 'macfand CLOCK_MONOTONIC' "$tmp/clock-failure.log"
 [ "$(cat "$hw/hwmon0/pwm1_enable")" = 2 ]
 [ ! -e "$tmp/macfand.pid" ]
 

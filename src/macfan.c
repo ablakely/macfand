@@ -78,6 +78,13 @@ struct applesmc *smc;
 
 static void cleanup_startup(void);
 
+static int monotonic_now(struct timespec *now)
+{
+    if (clock_gettime(CLOCK_MONOTONIC, now) == 0) return 0;
+    perror("macfand CLOCK_MONOTONIC");
+    return -1;
+}
+
 static int check_competing_fan_controller(void)
 {
     static const char *const names[] = {"mbpfan", "macfanctld", "macfan", "fancontrol", "thinkfan"};
@@ -328,7 +335,10 @@ int main(int argc, char *argv[])
     while(running)
     {
         struct timespec now;
-        clock_gettime(CLOCK_MONOTONIC, &now);
+        if (monotonic_now(&now) < 0) {
+            exit_status = EXIT_FAILURE;
+            break;
+        }
         if (next_control.tv_sec == 0 || now.tv_sec > next_control.tv_sec ||
             (now.tv_sec == next_control.tv_sec && now.tv_nsec >= next_control.tv_nsec)) {
             if (adjust(smc, cf) < 0) {
@@ -377,7 +387,10 @@ int main(int argc, char *argv[])
 
 #ifdef WITH_DBUS
         if (bus) {
-            clock_gettime(CLOCK_MONOTONIC, &now);
+            if (monotonic_now(&now) < 0) {
+                exit_status = EXIT_FAILURE;
+                break;
+            }
             int64_t wait_usec = (int64_t)(next_control.tv_sec - now.tv_sec) * 1000000 +
                 (next_control.tv_nsec - now.tv_nsec) / 1000;
             if (wait_usec < 0) wait_usec = 0;
@@ -386,15 +399,24 @@ int main(int argc, char *argv[])
                 fprintf(stderr, "D-Bus disconnected (%s); cooling continues without it\n", strerror(-bus_result));
                 macfand_bus_close(bus);
                 bus = NULL;
-                clock_gettime(CLOCK_MONOTONIC, &bus_retry);
+                if (monotonic_now(&bus_retry) < 0) {
+                    exit_status = EXIT_FAILURE;
+                    break;
+                }
                 bus_retry.tv_sec += 2;
             }
         } else {
-            clock_gettime(CLOCK_MONOTONIC, &now);
+            if (monotonic_now(&now) < 0) {
+                exit_status = EXIT_FAILURE;
+                break;
+            }
             if (now.tv_sec >= bus_retry.tv_sec) {
                 bus_result = macfand_bus_open(&bus, smc);
                 if (bus_result < 0) {
-                    clock_gettime(CLOCK_MONOTONIC, &bus_retry);
+                    if (monotonic_now(&bus_retry) < 0) {
+                        exit_status = EXIT_FAILURE;
+                        break;
+                    }
                     bus_retry.tv_sec += 2;
                 }
             }
@@ -412,7 +434,9 @@ int main(int argc, char *argv[])
                     if (wait_result && wait_result != EINTR) {
                         errno = wait_result;
                         perror("macfand monotonic wait");
-                        sleep(1);
+                        exit_status = EXIT_FAILURE;
+                        running = 0;
+                        break;
                     }
                 }
             }
