@@ -21,6 +21,7 @@
 #include <time.h>
 #include <dirent.h>
 #include <ctype.h>
+#include <sysexits.h>
 #ifdef WITH_DBUS
 #include <systemd/sd-bus.h>
 #endif
@@ -289,7 +290,7 @@ int main(int argc, char *argv[])
 
     if (check_competing_fan_controller() != 0) {
         cleanup_startup();
-        return EXIT_FAILURE;
+        return EX_TEMPFAIL;
     }
 
     cf = read_cfg(cf, CFG_FILE);

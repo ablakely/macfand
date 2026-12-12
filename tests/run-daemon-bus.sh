@@ -48,7 +48,10 @@ rm -rf "$tmp/proc"
 if "$tmp/macfand-test" -n -d >"$tmp/proc-unavailable.log" 2>&1; then
     echo 'macfand unexpectedly started without a readable process table' >&2
     exit 1
+else
+    status=$?
 fi
+[ "$status" -eq 75 ]
 grep -q 'Cannot inspect process table' "$tmp/proc-unavailable.log"
 [ ! -e "$tmp/macfand.pid" ]
 mkdir -p "$tmp/proc"
@@ -56,7 +59,10 @@ mkdir -p "$tmp/proc/4243/comm"
 if "$tmp/macfand-test" -n -d >"$tmp/proc-unreadable.log" 2>&1; then
     echo 'macfand unexpectedly started with an unreadable process identity' >&2
     exit 1
+else
+    status=$?
 fi
+[ "$status" -eq 75 ]
 grep -q 'Process table inspection failed' "$tmp/proc-unreadable.log"
 [ ! -e "$tmp/macfand.pid" ]
 [ "$(cat "$hw/hwmon0/pwm1_enable")" = 2 ]
@@ -67,7 +73,10 @@ for controller in mbpfan macfanctld macfan fancontrol thinkfan; do
     if "$tmp/macfand-test" -n -d >"$tmp/competing-$controller.log" 2>&1; then
         echo "macfand unexpectedly started with competing controller $controller" >&2
         exit 1
+    else
+        status=$?
     fi
+    [ "$status" -eq 75 ]
     grep -q "competing fan controller '$controller'" "$tmp/competing-$controller.log"
     [ ! -e "$tmp/macfand.pid" ]
     [ "$(cat "$hw/hwmon0/pwm1_enable")" = 2 ]
