@@ -15,6 +15,7 @@
 #include <assert.h>
 #include <unistd.h>
 #include <math.h>
+#include <time.h>
 
 #include "util.h"
 #include "config.h"
@@ -131,6 +132,15 @@ void calc_fan(struct applesmc *smc, struct mfdconfig cfg)
         if (target > f->max_rpm) target = f->max_rpm;
         f->speed = target;
     }
+    struct timespec now = {0};
+    int timestamp_valid = clock_gettime(CLOCK_MONOTONIC, &now) == 0;
+    struct thermal_sample *sample = &smc->history[smc->history_next];
+    sample->timestamp_usec = (uint64_t)now.tv_sec * 1000000U + (uint64_t)now.tv_nsec / 1000U;
+    sample->valid = timestamp_valid && smc->active_sensors > 0 && isfinite(smc->temp_max);
+    sample->temperature_max = sample->valid ? smc->temp_max : NAN;
+    sample->emergency = smc->emergency;
+    smc->history_next = (smc->history_next + 1) % THERMAL_HISTORY_CAPACITY;
+    if (smc->history_count < THERMAL_HISTORY_CAPACITY) smc->history_count++;
 }
 
 int set_fan(struct applesmc *smc, struct mfdconfig cfg)

@@ -258,6 +258,12 @@ int main(int argc, char **argv)
     assert(restore_fans(&smc) < 0); /* report and preserve failed restoration */
     assert(rmdir(fan2_mode) == 0);
     assert(unlink(fan2_target) == 0);
+    for (int i = 0; i < THERMAL_HISTORY_CAPACITY + 5; i++) calc_fan(&smc, cfg);
+    assert(smc.history_count == THERMAL_HISTORY_CAPACITY);
+    unsigned oldest = smc.history_next;
+    unsigned newest = (smc.history_next + THERMAL_HISTORY_CAPACITY - 1) % THERMAL_HISTORY_CAPACITY;
+    assert(smc.history[oldest].timestamp_usec > 0);
+    assert(smc.history[oldest].timestamp_usec <= smc.history[newest].timestamp_usec);
     free(smc.fans);
     free(smc.sensors);
     puts("PASS");

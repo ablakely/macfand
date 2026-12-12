@@ -1,4 +1,5 @@
 #include <stdio.h>
+#include <math.h>
 #include <time.h>
 #include <stdint.h>
 #include <stdlib.h>
@@ -77,6 +78,7 @@ static int method_capabilities(sd_bus_message *m, void *userdata, sd_bus_error *
     if (r >= 0) r = sd_bus_message_append(reply, "s", "fan.actual-rpm");
     if (r >= 0) r = sd_bus_message_append(reply, "s", "sensor.temperature");
     if (r >= 0) r = sd_bus_message_append(reply, "s", "thermal.emergency-override");
+    if (r >= 0) r = sd_bus_message_append(reply, "s", "thermal.history");
     if (r >= 0) r = sd_bus_message_append(reply, "s", "fan.profile-selection");
     if (r >= 0) r = sd_bus_message_close_container(reply);
     if (r >= 0) r = sd_bus_send(sd_bus_message_get_bus(m), reply, NULL);
@@ -332,6 +334,29 @@ static int method_sensors(sd_bus_message *m, void *userdata, sd_bus_error *ret_e
     return r;
 }
 
+static int method_history(sd_bus_message *m, void *userdata, sd_bus_error *ret_error)
+{
+    (void)ret_error;
+    const struct applesmc *smc = userdata;
+    sd_bus_message *reply = NULL;
+    int r = sd_bus_message_new_method_return(m, &reply);
+    if (r < 0) return r;
+    r = sd_bus_message_open_container(reply, 'a', "(tdbb)");
+    for (unsigned i = 0; r >= 0 && i < smc->history_count; i++) {
+        unsigned index = (smc->history_next + THERMAL_HISTORY_CAPACITY - smc->history_count + i) %
+                         THERMAL_HISTORY_CAPACITY;
+        const struct thermal_sample *sample = &smc->history[index];
+        r = sd_bus_message_open_container(reply, 'r', "tdbb");
+        if (r >= 0) r = sd_bus_message_append(reply, "tdbb", sample->timestamp_usec,
+            sample->valid ? (double)sample->temperature_max : NAN, sample->valid, sample->emergency);
+        if (r >= 0) r = sd_bus_message_close_container(reply);
+    }
+    if (r >= 0) r = sd_bus_message_close_container(reply);
+    if (r >= 0) r = sd_bus_send(sd_bus_message_get_bus(m), reply, NULL);
+    sd_bus_message_unref(reply);
+    return r;
+}
+
 static const sd_bus_vtable vtable[] = {
     SD_BUS_VTABLE_START(0),
     SD_BUS_METHOD("GetVersion", "", "ss", method_version, SD_BUS_VTABLE_UNPRIVILEGED),
@@ -339,6 +364,7 @@ static const sd_bus_vtable vtable[] = {
     SD_BUS_METHOD("GetCapabilities", "", "as", method_capabilities, SD_BUS_VTABLE_UNPRIVILEGED),
     SD_BUS_METHOD("GetFans", "", "a(iiiiibb)", method_fans, SD_BUS_VTABLE_UNPRIVILEGED),
     SD_BUS_METHOD("GetSensors", "", "a(isdbt)", method_sensors, SD_BUS_VTABLE_UNPRIVILEGED),
+    SD_BUS_METHOD("GetHistory", "", "a(tdbb)", method_history, SD_BUS_VTABLE_UNPRIVILEGED),
     SD_BUS_METHOD("GetProfiles", "", "as", method_get_profiles, SD_BUS_VTABLE_UNPRIVILEGED),
     SD_BUS_METHOD("SetProfile", "s", "s", method_set_profile, SD_BUS_VTABLE_UNPRIVILEGED),
     SD_BUS_VTABLE_END

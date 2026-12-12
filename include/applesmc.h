@@ -11,6 +11,7 @@
 
 #include <limits.h>
 #include <stdint.h>
+#define THERMAL_HISTORY_CAPACITY 60
 #include "config.h"
 
 struct sensor
@@ -44,6 +45,14 @@ struct fan
     float sensor_avg;
 };
 
+struct thermal_sample
+{
+    uint64_t timestamp_usec;
+    float temperature_max;
+    bool valid;
+    bool emergency;
+};
+
 enum macfand_profile
 {
     MACFAND_PROFILE_CONFIGURED = 0,
@@ -64,6 +73,9 @@ struct applesmc
     int    active_sensors;
     bool   emergency;
     enum macfand_profile profile;
+    struct thermal_sample history[THERMAL_HISTORY_CAPACITY];
+    unsigned history_next;
+    unsigned history_count;
     
     struct sensor *sensors;
     struct fan *fans;

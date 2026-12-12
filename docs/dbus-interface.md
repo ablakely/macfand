@@ -18,6 +18,7 @@ The interface is additive within an API major version. A future incompatible met
 | `GetCapabilities` | none | `as`: supported capability identifiers | unprivileged |
 | `GetFans` | none | `a(iiiiibb)`: fan ID, requested target, observed RPM, hardware minimum, hardware maximum, observed-RPM-valid, daemon-owns-manual-control | unprivileged |
 | `GetSensors` | none | `a(isdbt)`: sparse hwmon sensor ID, sensor key, latest Celsius value, reading-valid, monotonic age in microseconds (`UINT64_MAX` when no valid sample exists) | unprivileged |
+| `GetHistory` | none | `a(tdbb)`: monotonic sample time in microseconds, maximum temperature in Celsius (NaN when unavailable), sample-valid, emergency state; oldest retained sample first | unprivileged |
 | `GetProfiles` | none | `as`: `configured`, `apple-automatic`, `quiet`, `balanced`, `performance`, `maximum-cooling` | unprivileged |
 | `SetProfile` | `s`: one identifier returned by `GetProfiles` | `s`: selected identifier | asynchronously authorized by Polkit |
 
@@ -25,7 +26,7 @@ The JSON shape is preliminary and not yet declared stable. Clients should tolera
 
 ## Current API gaps
 
-Health and fault events, configuration reload, separate automatic-control request, and rate limiting remain pending. Named profiles are transformations of the existing validated per-model curve: `configured` and `balanced` use it unchanged; `quiet` moves the interpolated request 25% toward the discovered hardware minimum; `performance` moves it 25% toward the curve's validated upper target; and `maximum-cooling` requests the discovered hardware maximum on the next control tick. `apple-automatic` hands control back to firmware. Emergency cooling and unavailable observations still request the discovered maximum regardless of profile, and quiet mode does not override emergency policy. No RPM limits are inferred. Clients must not write sysfs directly. D-Bus is an optional integration path: losing the bus does not stop the daemon's cooling loop.
+Health and fault events, configuration reload, separate automatic-control request, and rate limiting remain pending. `GetHistory` provides a fixed 60-sample in-memory ring; samples are recorded by the control loop, unavailable observations remain invalid and are never encoded as zero, and D-Bus reads only this cache. History is lost on daemon restart and retention is not yet configurable. Named profiles are transformations of the existing validated per-model curve: `configured` and `balanced` use it unchanged; `quiet` moves the interpolated request 25% toward the discovered hardware minimum; `performance` moves it 25% toward the curve's validated upper target; and `maximum-cooling` requests the discovered hardware maximum on the next control tick. `apple-automatic` hands control back to firmware. Emergency cooling and unavailable observations still request the discovered maximum regardless of profile, and quiet mode does not override emergency policy. No RPM limits are inferred. Clients must not write sysfs directly. D-Bus is an optional integration path: losing the bus does not stop the daemon's cooling loop.
 
 ## Mutation authorization and validation
 
