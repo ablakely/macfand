@@ -12,6 +12,7 @@
 #define OBJECT_PATH "/org/maccontrol/Macfand1"
 #define INTERFACE "org.maccontrol.Macfand1"
 #define POLKIT_ACTION "org.maccontrol.macfand.manage"
+#define PROFILE_COUNT 6
 #ifndef MACFAND_POLKIT_TIMEOUT_USEC
 #define MACFAND_POLKIT_TIMEOUT_USEC (30ULL * 1000000ULL)
 #endif
@@ -33,6 +34,15 @@ struct profile_request {
 static unsigned pending_profile_requests;
 static struct profile_request *profile_requests;
 static uint64_t dispatch_generation;
+static const char *const profile_names[PROFILE_COUNT] = {
+    "configured", "apple-automatic", "quiet", "balanced", "performance", "maximum-cooling"
+};
+
+static const char *profile_name(enum macfand_profile profile)
+{
+    return profile >= MACFAND_PROFILE_CONFIGURED && profile <= MACFAND_PROFILE_MAXIMUM_COOLING
+        ? profile_names[profile] : "configured";
+}
 
 static int method_version(sd_bus_message *m, void *userdata, sd_bus_error *ret_error)
 {
@@ -51,7 +61,7 @@ static int method_status(sd_bus_message *m, void *userdata, sd_bus_error *ret_er
         "{\"fan_count\":%d,\"sensor_count\":%d,\"active_sensors\":%d,\"temperature_max_c\":%s,\"emergency\":%s,\"profile\":\"%s\"}",
         smc->fan_cnt, smc->sensor_cnt, smc->active_sensors, temp,
         smc->emergency ? "true" : "false",
-        smc->automatic_profile ? "apple-automatic" : "configured");
+        profile_name(smc->profile));
     if (n < 0 || (size_t)n >= sizeof(json)) return sd_bus_reply_method_errorf(m, "org.maccontrol.Macfand1.Error.Internal", "status formatting failed");
     return sd_bus_reply_method_return(m, "s", json);
 }
@@ -169,11 +179,20 @@ static void profile_requests_commit(void)
                     sd_bus_reply_method_errorf(pending->call, "org.maccontrol.Macfand1.Error.HardwareUnavailable",
                                                "could not return every fan to firmware control");
                 else {
-                    pending->smc->automatic_profile = true;
+                    pending->smc->profile = MACFAND_PROFILE_APPLE_AUTOMATIC;
                     sd_bus_reply_method_return(pending->call, "s", pending->profile);
                 }
             } else {
-                pending->smc->automatic_profile = false;
+                static const enum macfand_profile profiles[PROFILE_COUNT] = {
+                    MACFAND_PROFILE_CONFIGURED, MACFAND_PROFILE_APPLE_AUTOMATIC,
+                    MACFAND_PROFILE_QUIET, MACFAND_PROFILE_BALANCED,
+                    MACFAND_PROFILE_PERFORMANCE, MACFAND_PROFILE_MAXIMUM_COOLING
+                };
+                for (size_t i = 0; i < PROFILE_COUNT; i++)
+                    if (!strcmp(pending->profile, profile_names[i])) {
+                        pending->smc->profile = profiles[i];
+                        break;
+                    }
                 sd_bus_reply_method_return(pending->call, "s", pending->profile);
             }
             profile_request_free(pending);
@@ -185,8 +204,9 @@ static void profile_requests_commit(void)
 static int method_get_profiles(sd_bus_message *m, void *userdata, sd_bus_error *ret_error)
 {
     (void)userdata; (void)ret_error;
-    return sd_bus_reply_method_return(m, "as", 2,
-                                      "configured", "apple-automatic");
+    return sd_bus_reply_method_return(m, "as", PROFILE_COUNT,
+                                      profile_names[0], profile_names[1], profile_names[2],
+                                      profile_names[3], profile_names[4], profile_names[5]);
 }
 
 static int method_set_profile(sd_bus_message *m, void *userdata, sd_bus_error *ret_error)
@@ -197,7 +217,10 @@ static int method_set_profile(sd_bus_message *m, void *userdata, sd_bus_error *r
     if (r < 0 || !profile || strlen(profile) >= 32)
         return sd_bus_reply_method_errorf(m, "org.maccontrol.Macfand1.Error.InvalidArgument",
                                           "profile identifier is invalid");
-    if (strcmp(profile, "configured") && strcmp(profile, "apple-automatic"))
+    bool supported = false;
+    for (size_t i = 0; i < PROFILE_COUNT; i++)
+        if (!strcmp(profile, profile_names[i])) supported = true;
+    if (!supported)
         return sd_bus_reply_method_errorf(m, "org.maccontrol.Macfand1.Error.Unsupported",
                                           "profile is not available on this daemon");
     if (pending_profile_requests >= 8)

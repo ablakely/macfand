@@ -160,8 +160,9 @@ int main(void)
     assert(!strcmp(sd_bus_message_get_signature(reply, true), "as"));
     assert(sd_bus_message_enter_container(reply, 'a', "s") > 0);
     const char *profile_name;
-    assert(sd_bus_message_read(reply, "s", &profile_name) > 0 && !strcmp(profile_name, "configured"));
-    assert(sd_bus_message_read(reply, "s", &profile_name) > 0 && !strcmp(profile_name, "apple-automatic"));
+    const char *expected_profiles[] = {"configured", "apple-automatic", "quiet", "balanced", "performance", "maximum-cooling"};
+    for (size_t i = 0; i < sizeof(expected_profiles) / sizeof(expected_profiles[0]); i++)
+        assert(sd_bus_message_read(reply, "s", &profile_name) > 0 && !strcmp(profile_name, expected_profiles[i]));
     assert(sd_bus_message_exit_container(reply) > 0);
     sd_bus_message_unref(reply); reply = NULL;
     assert(sd_bus_call_method(client, "org.maccontrol.Macfand1", "/org/maccontrol/Macfand1",
@@ -180,6 +181,21 @@ int main(void)
     assert(sd_bus_message_read(reply, "s", &status) > 0);
     assert(strstr(status, "\"profile\":\"apple-automatic\""));
     sd_bus_message_unref(reply); reply = NULL;
+    assert(sd_bus_call_method(client, "org.maccontrol.Macfand1", "/org/maccontrol/Macfand1",
+        "org.maccontrol.Macfand1", "SetProfile", NULL, &reply, "s", "configured") >= 0);
+    sd_bus_message_unref(reply); reply = NULL;
+    const char *named_profiles[] = {"quiet", "balanced", "performance", "maximum-cooling"};
+    for (size_t i = 0; i < sizeof(named_profiles) / sizeof(named_profiles[0]); i++) {
+        assert(sd_bus_call_method(client, "org.maccontrol.Macfand1", "/org/maccontrol/Macfand1",
+            "org.maccontrol.Macfand1", "SetProfile", NULL, &reply, "s", named_profiles[i]) >= 0);
+        sd_bus_message_unref(reply); reply = NULL;
+        assert(sd_bus_call_method(client, "org.maccontrol.Macfand1", "/org/maccontrol/Macfand1",
+            "org.maccontrol.Macfand1", "GetStatus", NULL, &reply, "") >= 0);
+        char expected_status[64];
+        snprintf(expected_status, sizeof(expected_status), "\"profile\":\"%s\"", named_profiles[i]);
+        assert(sd_bus_message_read(reply, "s", &status) > 0 && strstr(status, expected_status));
+        sd_bus_message_unref(reply); reply = NULL;
+    }
     assert(sd_bus_call_method(client, "org.maccontrol.Macfand1", "/org/maccontrol/Macfand1",
         "org.maccontrol.Macfand1", "SetProfile", NULL, &reply, "s", "configured") >= 0);
     sd_bus_message_unref(reply); reply = NULL;

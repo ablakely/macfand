@@ -18,18 +18,18 @@ The interface is additive within an API major version. A future incompatible met
 | `GetCapabilities` | none | `as`: supported capability identifiers | unprivileged |
 | `GetFans` | none | `a(iiiiibb)`: fan ID, requested target, observed RPM, hardware minimum, hardware maximum, observed-RPM-valid, daemon-owns-manual-control | unprivileged |
 | `GetSensors` | none | `a(isdbt)`: sparse hwmon sensor ID, sensor key, latest Celsius value, reading-valid, monotonic age in microseconds (`UINT64_MAX` when no valid sample exists) | unprivileged |
-| `GetProfiles` | none | `as`: currently supported identifiers, `configured` and `apple-automatic` | unprivileged |
+| `GetProfiles` | none | `as`: `configured`, `apple-automatic`, `quiet`, `balanced`, `performance`, `maximum-cooling` | unprivileged |
 | `SetProfile` | `s`: one identifier returned by `GetProfiles` | `s`: selected identifier | asynchronously authorized by Polkit |
 
 The JSON shape is preliminary and not yet declared stable. Clients should tolerate additional keys. Numeric temperatures are cached from the latest completed control-loop sensor read; absent observations are `null`, never zero.
 
-## Not implemented yet
+## Current API gaps
 
-Health and fault events, configuration reload, separate automatic-control request, and rate limiting remain pending. Profile selection changes only between the active configured fan curve and firmware automatic mode; named quiet/balanced/performance curves are not yet implemented. Clients must not write sysfs directly. D-Bus is an optional integration path: losing the bus does not stop the daemon's cooling loop.
+Health and fault events, configuration reload, separate automatic-control request, and rate limiting remain pending. Named profiles are transformations of the existing validated per-model curve: `configured` and `balanced` use it unchanged; `quiet` moves the interpolated request 25% toward the discovered hardware minimum; `performance` moves it 25% toward the curve's validated upper target; and `maximum-cooling` requests the discovered hardware maximum on the next control tick. `apple-automatic` hands control back to firmware. Emergency cooling and unavailable observations still request the discovered maximum regardless of profile, and quiet mode does not override emergency policy. No RPM limits are inferred. Clients must not write sysfs directly. D-Bus is an optional integration path: losing the bus does not stop the daemon's cooling loop.
 
 ## Mutation authorization and validation
 
-Profile mutation uses the Polkit action `org.maccontrol.macfand.manage`, checked against the caller's D-Bus unique name. Authorization is asynchronous with a 30-second request timeout and at most eight in-flight profile requests. After authorization, the daemon performs an asynchronous, five-second-bounded `GetNameOwner` check and drains pending owner-change signals before applying the request; caller disconnect cancels its pending authorization and prevents a later profile change. The daemon applies only the two advertised identifiers; the configured curve remains validated and hardware-clamped, and automatic mode restores firmware control before publishing success.
+Profile mutation uses the Polkit action `org.maccontrol.macfand.manage`, checked against the caller's D-Bus unique name. Authorization is asynchronous with a 30-second request timeout and at most eight in-flight profile requests. After authorization, the daemon performs an asynchronous, five-second-bounded `GetNameOwner` check and drains pending owner-change signals before applying the request; caller disconnect cancels its pending authorization and prevents a later profile change. The daemon applies only advertised identifiers; the configured curve remains validated and hardware-clamped, and automatic mode restores firmware control before publishing success.
 
 The daemon validates the bounded profile identifier before authorization and applies only that copied identifier after authorization; no arbitrary RPM, sensor key, sysfs path, or SMC key is accepted. Profile data remains loaded from local configuration and fan targets remain clamped to discovered hardware limits. Selecting `apple-automatic` is the explicit firmware-control handoff. State-change signals are not implemented yet; failures use stable names under `org.maccontrol.Macfand1.Error.*`.
 

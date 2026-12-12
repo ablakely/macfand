@@ -67,6 +67,22 @@ int main(int argc, char **argv)
     calc_fan(&smc, cfg);
     assert(smc.fans[0].speed == 4000);
     assert(!smc.emergency);
+    smc.profile = MACFAND_PROFILE_QUIET;
+    calc_fan(&smc, cfg);
+    assert(smc.fans[0].speed < 4000 && smc.fans[0].speed >= smc.fans[0].min_rpm);
+    assert(!smc.emergency);
+    smc.profile = MACFAND_PROFILE_BALANCED;
+    calc_fan(&smc, cfg);
+    assert(smc.fans[0].speed == 4000);
+    smc.profile = MACFAND_PROFILE_PERFORMANCE;
+    calc_fan(&smc, cfg);
+    assert(smc.fans[0].speed > 4000 && smc.fans[0].speed <= smc.fans[0].max_rpm);
+    smc.profile = MACFAND_PROFILE_MAXIMUM_COOLING;
+    calc_fan(&smc, cfg);
+    assert(smc.fans[0].speed == smc.fans[0].max_rpm && !smc.emergency);
+    smc.profile = MACFAND_PROFILE_CONFIGURED;
+    calc_fan(&smc, cfg);
+    assert(smc.fans[0].speed == 4000);
     cfg.temp_hysteresis = 1;
     put(argv[1], "temp1_input", "65500\n");
     put(argv[1], "temp3_input", "65500\n");
@@ -90,11 +106,27 @@ int main(int argc, char **argv)
     calc_fan(&smc, cfg);
     assert(smc.fans[0].speed == 6000);
     assert(smc.emergency);
+    for (enum macfand_profile policy = MACFAND_PROFILE_QUIET;
+         policy <= MACFAND_PROFILE_MAXIMUM_COOLING; policy++) {
+        smc.profile = policy;
+        calc_fan(&smc, cfg);
+        assert(smc.fans[0].speed == smc.fans[0].max_rpm);
+        assert(smc.emergency); /* critical cooling overrides every named profile */
+    }
+    smc.profile = MACFAND_PROFILE_CONFIGURED;
     put(argv[1], "temp3_input", "-127000\n");
     read_sensors(&smc, cfg);
     calc_fan(&smc, cfg);
     assert(smc.fans[0].speed == 6000); /* missing required GPU sensor */
     assert(smc.emergency);
+    for (enum macfand_profile policy = MACFAND_PROFILE_QUIET;
+         policy <= MACFAND_PROFILE_MAXIMUM_COOLING; policy++) {
+        smc.profile = policy;
+        calc_fan(&smc, cfg);
+        assert(smc.fans[0].speed == smc.fans[0].max_rpm);
+        assert(smc.emergency); /* unavailable observations override every profile */
+    }
+    smc.profile = MACFAND_PROFILE_CONFIGURED;
     put(argv[1], "temp3_input", "not-a-number\n");
     read_sensors(&smc, cfg);
     calc_fan(&smc, cfg);

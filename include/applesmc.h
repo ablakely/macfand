@@ -44,6 +44,16 @@ struct fan
     float sensor_avg;
 };
 
+enum macfand_profile
+{
+    MACFAND_PROFILE_CONFIGURED = 0,
+    MACFAND_PROFILE_APPLE_AUTOMATIC,
+    MACFAND_PROFILE_QUIET,
+    MACFAND_PROFILE_BALANCED,
+    MACFAND_PROFILE_PERFORMANCE,
+    MACFAND_PROFILE_MAXIMUM_COOLING
+};
+
 struct applesmc
 {
     char   path[PATH_MAX];
@@ -53,7 +63,7 @@ struct applesmc
     float  temp_max;
     int    active_sensors;
     bool   emergency;
-    bool   automatic_profile;
+    enum macfand_profile profile;
     
     struct sensor *sensors;
     struct fan *fans;

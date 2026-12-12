@@ -75,7 +75,7 @@ int adjust(struct applesmc *smc, struct mfdconfig cfg)
 {
     read_sensors(smc, cfg);
     calc_fan(smc, cfg);
-    if (smc->automatic_profile) return 0;
+    if (smc->profile == MACFAND_PROFILE_APPLE_AUTOMATIC) return 0;
     return set_fan(smc, cfg);
 }
 
@@ -107,10 +107,18 @@ void calc_fan(struct applesmc *smc, struct mfdconfig cfg)
             temp = f->control_temp;
         f->control_temp = temp;
         f->control_temp_valid = true;
+        if (smc->profile == MACFAND_PROFILE_MAXIMUM_COOLING) {
+            f->speed = f->max_rpm;
+            continue;
+        }
         float t = (temp - floor) / (ceil - floor);
         if (t < 0) t = 0;
         if (t > 1) t = 1;
         int target = (int)lroundf(lo + t * (hi - lo));
+        if (smc->profile == MACFAND_PROFILE_QUIET)
+            target = lo + (int)lroundf((target - lo) * 0.75f);
+        else if (smc->profile == MACFAND_PROFILE_PERFORMANCE)
+            target += (int)lroundf((hi - target) * 0.25f);
         if (f->target_valid && target < f->last_target) {
             int decrease = f->last_target - target;
             if (cfg.rampdown_deadband > 0 && decrease < cfg.rampdown_deadband)
