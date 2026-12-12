@@ -72,7 +72,12 @@ struct mfdconfig read_cfg(struct mfdconfig config, char *file)
 
     if (config_lookup_string(cf, "config.modelID", &base))
     {
-        strlcpy(config.modelID, base, 32);
+        if (!base || strnlen(base, 32) >= 32) {
+            fprintf(stderr, "Invalid config.modelID (maximum length is 31 bytes)\n");
+            valid = 0;
+        } else {
+            strlcpy(config.modelID, base, 32);
+        }
     }
 
     if (config_lookup_string(cf, "config.profileDir", &base))

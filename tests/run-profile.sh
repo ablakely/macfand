@@ -8,6 +8,7 @@ cp machines/macpro5,1.conf "$tmp/profiles/"
 printf 'not a valid config {' > "$tmp/profiles/malformed.conf"
 : > "$tmp/profiles/empty.conf"
 printf 'not a valid config {' > "$tmp/profiles/macfand-bad.conf"
+printf 'config: { modelID = "MacBookPro11,5-abcdefghijklmnopqrstuvwxyz"; };\n' > "$tmp/profiles/macfand-modeltoolong.conf"
 printf 'config: { temp_hysteresis = 99; };\n' > "$tmp/profiles/macfand-hysteresis.conf"
 printf 'config: { history_samples = 99; };\n' > "$tmp/profiles/macfand-historybad.conf"
 printf 'config: { history_samples = 0; };\n' > "$tmp/profiles/macfand-historyzero.conf"
@@ -75,6 +76,7 @@ for model in missing malformed empty unsupported traversal; do "$tmp/profile-tes
 "$tmp/profile-test" "$tmp/profiles" pathlong
 "$tmp/profile-test" "$tmp/profiles/macfand.conf" config
 "$tmp/profile-test" "$tmp/profiles/macfand-bad.conf" configbad
+"$tmp/profile-test" "$tmp/profiles/macfand-modeltoolong.conf" configmodelbad
 for bad in duplicate longkey manykeys emptygroup; do
     "$tmp/profile-test" "$tmp/profiles/macfand-$bad.conf" configbadgroup
 done
