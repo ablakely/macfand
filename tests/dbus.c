@@ -95,6 +95,23 @@ int main(void)
     pthread_t clients[4];
     for (int i=0; i<4; i++) assert(pthread_create(&clients[i], NULL, client_traffic, NULL) == 0);
     for (int i=0; i<4; i++) pthread_join(clients[i], NULL);
-    sd_bus_unref(client); server_done = 1; pthread_join(thread, NULL); sd_bus_unref(service);
+    sd_bus_unref(client);
+    server_done = 1;
+    pthread_join(thread, NULL);
+    sd_bus_close(service);
+    sd_bus_unref(service);
+    service = NULL;
+    assert(macfand_bus_open(&service, &smc) >= 0); /* service reconnect and re-register */
+    server_bus = service;
+    server_done = 0;
+    assert(pthread_create(&thread, NULL, serve, NULL) == 0);
+    assert(sd_bus_open_system(&client) >= 0);
+    assert(sd_bus_call_method(client, "org.maccontrol.Macfand1", "/org/maccontrol/Macfand1",
+        "org.maccontrol.Macfand1", "GetVersion", NULL, &reply, "") >= 0);
+    sd_bus_message_unref(reply);
+    sd_bus_unref(client);
+    server_done = 1;
+    pthread_join(thread, NULL);
+    sd_bus_unref(service);
     return 0;
 }

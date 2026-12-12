@@ -22,6 +22,8 @@ Read-only API expanded with typed `GetCapabilities`, `GetFans` and `GetSensors` 
 
 Sensor reads now retain a monotonic timestamp for the last valid sample. `GetSensors` reports that sample age in microseconds, with `UINT64_MAX` plus `valid=false` before any valid observation. Private-bus tests check both valid age and unavailable sentinel. Timestamp-based stale-policy thresholds still need configuration and safety review.
 
+Private D-Bus service test now closes its service connection, reopens/registers the name, and confirms a fresh client call. This exercises API teardown and reacquisition; restarting the actual bus daemon while the macfand main loop is running remains pending.
+
 GCC `-fanalyzer` clean-build completed without findings. Profile model IDs now reject path separators and unexpected characters before path construction; traversal regression coverage passes. D-Bus processing yields for up to 1 ms after exhausting a 32-message batch to prevent a busy client from causing a tight dispatch loop; thermal deadline remains independently checked by the main loop.
 
 ## Issue review
