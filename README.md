@@ -47,9 +47,11 @@ When built with D-Bus, read-only status remains available without Polkit. The in
 make macctl
 ./macctl status
 ./macctl status --json
+./macctl sensors
+./macctl sensors --json
 ```
 
-The JSON response uses schema version 1 and reports unavailable services explicitly. The current prototype queries macfand and reports maccontrold as not implemented. `make install-cli` installs the client separately; status inspection does not require sudo. Other proposed macctl commands remain future work.
+The JSON responses use schema version 1 and represent unavailable sensors as `null` with a separate validity flag. The current prototype queries macfand and reports maccontrold as not implemented. `make install-cli` installs the client separately; status inspection does not require sudo. Other proposed macctl commands remain future work.
 
 ## Regression tests
 

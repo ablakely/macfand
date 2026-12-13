@@ -38,6 +38,23 @@ dbus-run-session -- sh -eu -c '
     "$client" info > "$temp/human.txt"
     grep -q "macfand: available (version test-version, API 1)" "$temp/human.txt"
     grep -q "fan.control" "$temp/human.txt"
+    "$client" sensors > "$temp/sensors.txt"
+    grep -q "TC0P (channel 1): 55.5 C" "$temp/sensors.txt"
+    grep -q "power_supply:BAT0:temp (channel 0): unavailable (age unavailable)" "$temp/sensors.txt"
+    "$client" sensors --json > "$temp/sensors.json"
+    python3 - "$temp/sensors.json" <<PY
+import json, sys
+with open(sys.argv[1], encoding="utf-8") as stream:
+    result = json.load(stream)
+assert result["schema_version"] == 1
+assert result["sensors"][0] == {
+    "channel": 1, "key": "TC0P", "celsius": 55.5, "valid": True, "age_usec": 1000
+}
+assert result["sensors"][1] == {
+    "channel": 0, "key": "power_supply:BAT0:temp", "celsius": None,
+    "valid": False, "age_usec": None
+}
+PY
     python3 - "$temp/available.json" <<PY
 import json, sys
 with open(sys.argv[1], encoding="utf-8") as stream:
@@ -73,6 +90,15 @@ assert component["api_major"] is None
 assert component["error"]["name"]
 assert component["error"]["message"]
 assert result["components"]["maccontrold"]["availability"] == "unavailable"
+PY
+    "$client" sensors --json > "$temp/sensors-unavailable.json"
+    python3 - "$temp/sensors-unavailable.json" <<PY
+import json, sys
+with open(sys.argv[1], encoding="utf-8") as stream:
+    result = json.load(stream)
+assert result["schema_version"] == 1
+assert result["sensors"] is None
+assert result["error"]["name"]
 PY
 ' sh "$tmp/macctl" "$tmp/macctl-bus" "$tmp" "$client_version"
 

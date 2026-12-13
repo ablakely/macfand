@@ -1,6 +1,7 @@
 #define _GNU_SOURCE
 #include <errno.h>
 #include <inttypes.h>
+#include <math.h>
 #include <stdbool.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -18,6 +19,7 @@
 #define API_MAX 32
 #define CAPABILITY_MAX 64
 #define CAPABILITY_COUNT_MAX 128
+#define SENSOR_COUNT_MAX 256
 #ifndef MACCTL_VERSION
 #define MACCTL_VERSION "unknown"
 #endif
@@ -33,6 +35,14 @@ struct component_status {
     char error_message[ERROR_MAX];
     bool observed_time_valid;
     uint64_t observed_monotonic_usec;
+};
+
+struct sensor_reading {
+    int channel;
+    char key[CAPABILITY_MAX];
+    double celsius;
+    bool valid;
+    uint64_t age_usec;
 };
 
 static int json_string(FILE *out, const char *value)
@@ -199,6 +209,114 @@ unavailable:
     return 0;
 }
 
+static int collect_sensors(struct sensor_reading *sensors, size_t *count,
+                           char *error_name, size_t error_name_size,
+                           char *error_message, size_t error_message_size)
+{
+    sd_bus *bus = NULL;
+    sd_bus_error error = SD_BUS_ERROR_NULL;
+    sd_bus_message *reply = NULL;
+    int r = open_system_bus(&bus);
+    if (r < 0) {
+        snprintf(error_name, error_name_size, "%s", "org.freedesktop.DBus.Error.NoServer");
+        snprintf(error_message, error_message_size, "%s", strerror(-r));
+        return 0;
+    }
+    r = call_method(bus, "GetSensors", &reply, &error);
+    if (r < 0) {
+        snprintf(error_name, error_name_size, "%s",
+                 error.name ? error.name : "org.freedesktop.DBus.Error.Failed");
+        snprintf(error_message, error_message_size, "%s",
+                 error.message ? error.message : "GetSensors failed");
+        goto done;
+    }
+    r = sd_bus_message_enter_container(reply, 'a', "(isdbt)");
+    if (r <= 0) {
+        snprintf(error_name, error_name_size, "%s", "org.maccontrol.Macfand1.Error.InvalidReply");
+        snprintf(error_message, error_message_size, "%s", "GetSensors returned an invalid response");
+        goto done;
+    }
+    while ((r = sd_bus_message_enter_container(reply, 'r', "isdbt")) > 0) {
+        int channel;
+        const char *key = NULL;
+        double celsius;
+        int valid;
+        uint64_t age;
+        r = sd_bus_message_read(reply, "isdbt", &channel, &key, &celsius, &valid, &age);
+        if (r <= 0 || !key || strlen(key) >= CAPABILITY_MAX ||
+            *count >= SENSOR_COUNT_MAX || (valid != 0 && valid != 1)) {
+            snprintf(error_name, error_name_size, "%s", "org.maccontrol.Macfand1.Error.InvalidReply");
+            snprintf(error_message, error_message_size, "%s", "GetSensors response exceeds client limits or is malformed");
+            goto done;
+        }
+        struct sensor_reading *sensor = &sensors[(*count)++];
+        sensor->channel = channel;
+        strcpy(sensor->key, key);
+        sensor->celsius = celsius;
+        sensor->valid = valid;
+        sensor->age_usec = age;
+        r = sd_bus_message_exit_container(reply);
+        if (r < 0) goto invalid;
+    }
+    if (r < 0 || sd_bus_message_exit_container(reply) < 0) goto invalid;
+    goto done;
+
+invalid:
+    snprintf(error_name, error_name_size, "%s", "org.maccontrol.Macfand1.Error.InvalidReply");
+    snprintf(error_message, error_message_size, "%s", "GetSensors response could not be decoded");
+    *count = 0;
+done:
+    sd_bus_message_unref(reply);
+    sd_bus_error_free(&error);
+    sd_bus_unref(bus);
+    return 0;
+}
+
+static int print_sensors(const struct sensor_reading *sensors, size_t count,
+                         const char *error_name, const char *error_message, bool json)
+{
+    if (error_name[0]) {
+        if (json) {
+            fputs("{\"schema_version\":1,\"sensors\":null,\"error\":{\"name\":", stdout);
+            json_string(stdout, error_name);
+            fputs(",\"message\":", stdout);
+            json_string(stdout, error_message);
+            fputs("}}\n", stdout);
+        } else {
+            printf("Sensors unavailable: %s: %s\n", error_name, error_message);
+        }
+        return ferror(stdout) ? 1 : 0;
+    }
+    if (json) {
+        fputs("{\"schema_version\":1,\"sensors\":[", stdout);
+        for (size_t i = 0; i < count; i++) {
+            const struct sensor_reading *sensor = &sensors[i];
+            if (i) putchar(',');
+            printf("{\"channel\":%d,\"key\":", sensor->channel);
+            json_string(stdout, sensor->key);
+            fputs(",\"celsius\":", stdout);
+            if (sensor->valid && isfinite(sensor->celsius)) printf("%.3f", sensor->celsius);
+            else fputs("null", stdout);
+            printf(",\"valid\":%s,\"age_usec\":", sensor->valid ? "true" : "false");
+            if (sensor->age_usec == UINT64_MAX) fputs("null", stdout);
+            else printf("%" PRIu64, sensor->age_usec);
+            putchar('}');
+        }
+        fputs("]}\n", stdout);
+    } else {
+        if (!count) puts("No temperature sensors are configured.");
+        for (size_t i = 0; i < count; i++) {
+            const struct sensor_reading *sensor = &sensors[i];
+            printf("%s (channel %d): ", sensor->key, sensor->channel);
+            if (sensor->valid && isfinite(sensor->celsius)) printf("%.1f C", sensor->celsius);
+            else printf("unavailable");
+            if (sensor->age_usec == UINT64_MAX) puts(" (age unavailable)");
+            else printf(" (age %" PRIu64 " usec)\n", sensor->age_usec);
+        }
+    }
+    return ferror(stdout) ? 1 : 0;
+}
+
 static int print_json(const struct component_status *status)
 {
     struct timespec now;
@@ -274,6 +392,7 @@ static void usage(FILE *out)
 {
     fputs("Usage: macctl status [--json]\n"
           "       macctl info [--json]\n"
+          "       macctl sensors [--json]\n"
           "       macctl --help\n"
           "       macctl --version\n", out);
 }
@@ -281,6 +400,7 @@ static void usage(FILE *out)
 int main(int argc, char **argv)
 {
     bool json = false;
+    bool sensors_command = false;
     if (argc == 2 && !strcmp(argv[1], "--help")) {
         usage(stdout);
         return 0;
@@ -290,12 +410,24 @@ int main(int argc, char **argv)
         return 0;
     }
     if ((argc < 2 || argc > 3) ||
-        (strcmp(argv[1], "status") && strcmp(argv[1], "info")) ||
+        (strcmp(argv[1], "status") && strcmp(argv[1], "info") &&
+         strcmp(argv[1], "sensors")) ||
         (argc == 3 && strcmp(argv[2], "--json"))) {
         usage(stderr);
         return 2;
     }
     json = argc == 3;
+    sensors_command = !strcmp(argv[1], "sensors");
+
+    if (sensors_command) {
+        struct sensor_reading sensors[SENSOR_COUNT_MAX] = {0};
+        size_t count = 0;
+        char error_name[ERROR_MAX] = {0};
+        char error_message[ERROR_MAX] = {0};
+        collect_sensors(sensors, &count, error_name, sizeof(error_name),
+                        error_message, sizeof(error_message));
+        return print_sensors(sensors, count, error_name, error_message, json);
+    }
 
     struct component_status status = {0};
     collect_status(&status);

@@ -4,21 +4,28 @@ macctl \- read MacControl service status
 .SH SYNOPSIS
 .B macctl
 .B status
-[B--jsonR]
+[\fB--json\fR]
 .br
 .B macctl
 .B info
-[B--jsonR]
+[\fB--json\fR]
 .br
 .B macctl
-[B--helpR|B--versionR]
+.B sensors
+[\fB--json\fR]
+.br
+.B macctl
+[\fB--help\fR|\fB--version\fR]
 .SH DESCRIPTION
 .B macctl status
 and
 .B macctl info
-query the system D-Bus API and report the macfand version, cached status, capabilities, and observation age. The initial prototype also reports maccontrold as unavailable until that service is implemented.
+query the system D-Bus API and report the macfand version, cached status, capabilities, and observation age. The prototype also reports maccontrold as unavailable until that service is implemented.
 .PP
-Status is read-only and does not require root privileges. The client never writes sysfs or SMC controls. It uses bounded D-Bus method-call timeouts; unavailable services are reported in the output while status itself exits successfully if output was produced.
+.B macctl sensors
+prints cached temperature sensor observations, validity, and sample age. Unavailable values remain unavailable and are never shown as zero.
+.PP
+Status inspection is read-only and does not require root privileges. The client never writes sysfs or SMC controls. It uses bounded D-Bus method-call timeouts; unavailable services are reported in the output while status commands exit successfully if output was produced.
 .SH OPTIONS
 .TP
 .B --json
@@ -32,7 +39,7 @@ Show the macctl client version.
 .SH EXIT STATUS
 .TP
 .B 0
-The read-only status result was produced, including when a service is unavailable.
+The read-only result was produced, including when a service is unavailable.
 .TP
 .B 1
 Output could not be produced.
