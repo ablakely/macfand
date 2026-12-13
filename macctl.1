@@ -20,6 +20,9 @@ macctl \- read MacControl service status
 .B macctl fan profiles
 [\fB--json\fR]
 .br
+.B macctl fan profile
+.I NAME
+.br
 .B macctl
 [\fB--help\fR|\fB--version\fR]
 .SH DESCRIPTION
@@ -36,6 +39,9 @@ prints cached fan targets, actual RPM validity and age, hardware limits, and whe
 .PP
 .B macctl fan profiles
 lists only profile identifiers returned by macfand.
+.PP
+.B macctl fan profile NAME
+requests an advertised profile through macfand. The daemon performs authorization and validation. The command waits up to 40 seconds for the authorized response and returns a nonzero status if the request is denied or unavailable.
 .PP
 Status inspection is read-only and does not require root privileges. The client never writes sysfs or SMC controls. It uses bounded D-Bus method-call timeouts; unavailable services are reported in the output while status commands exit successfully if output was produced.
 .SH OPTIONS

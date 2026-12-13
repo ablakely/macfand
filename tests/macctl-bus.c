@@ -1,4 +1,6 @@
 #include <stdlib.h>
+#include <string.h>
+#include <errno.h>
 #include <math.h>
 #include <stdint.h>
 #include <systemd/sd-bus.h>
@@ -113,6 +115,21 @@ static int get_profiles(sd_bus_message *call, void *userdata, sd_bus_error *erro
     return r;
 }
 
+static int set_profile(sd_bus_message *call, void *userdata, sd_bus_error *error)
+{
+    (void)userdata;
+    (void)error;
+    const char *profile = NULL;
+    int r = sd_bus_message_read(call, "s", &profile);
+    if (r <= 0 || !profile) return -1;
+    if (!strcmp(profile, "maximum-cooling")) {
+        sd_bus_error_set_const(error, "org.maccontrol.Macfand1.Error.NotAuthorized",
+                               "mock authorization denied");
+        return -EACCES;
+    }
+    return sd_bus_reply_method_return(call, "s", profile);
+}
+
 static const sd_bus_vtable vtable[] = {
     SD_BUS_VTABLE_START(0),
     SD_BUS_METHOD("GetVersion", "", "ss", get_version, SD_BUS_VTABLE_UNPRIVILEGED),
@@ -122,6 +139,7 @@ static const sd_bus_vtable vtable[] = {
     SD_BUS_METHOD("GetFans", "", "a(iiiiibb)", get_fans, SD_BUS_VTABLE_UNPRIVILEGED),
     SD_BUS_METHOD("GetFanTelemetry", "", "a(iibt)", get_fan_telemetry, SD_BUS_VTABLE_UNPRIVILEGED),
     SD_BUS_METHOD("GetProfiles", "", "as", get_profiles, SD_BUS_VTABLE_UNPRIVILEGED),
+    SD_BUS_METHOD("SetProfile", "s", "s", set_profile, SD_BUS_VTABLE_UNPRIVILEGED),
     SD_BUS_VTABLE_END
 };
 

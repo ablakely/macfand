@@ -93,6 +93,18 @@ assert result == {
                  "performance", "maximum-cooling"]
 }
 PY
+    "$client" fan profile balanced > "$temp/profile-selected.txt"
+    grep -qx "Active fan profile: balanced" "$temp/profile-selected.txt"
+    if "$client" fan profile maximum-cooling > "$temp/profile-denied.out" 2> "$temp/profile-denied.err"; then
+        echo "denied profile unexpectedly succeeded" >&2
+        exit 1
+    fi
+    grep -q "NotAuthorized" "$temp/profile-denied.err"
+    if "$client" fan profile unsupported > "$temp/profile-invalid.out" 2> "$temp/profile-invalid.err"; then
+        echo "unsupported profile unexpectedly succeeded" >&2
+        exit 1
+    fi
+    grep -q "unsupported profile" "$temp/profile-invalid.err"
     python3 - "$temp/available.json" <<PY
 import json, sys
 with open(sys.argv[1], encoding="utf-8") as stream:

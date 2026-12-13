@@ -13,6 +13,7 @@
 #define OBJECT_PATH "/org/maccontrol/Macfand1"
 #define INTERFACE "org.maccontrol.Macfand1"
 #define CALL_TIMEOUT_USEC (2ULL * 1000000ULL)
+#define MUTATION_TIMEOUT_USEC (40ULL * 1000000ULL)
 #define STATUS_MAX 4096
 #define ERROR_MAX 512
 #define VERSION_MAX 128
@@ -120,6 +121,55 @@ static int call_method(sd_bus *bus, const char *method, sd_bus_message **reply,
                                             INTERFACE, method);
     if (r >= 0) r = sd_bus_call(bus, call, CALL_TIMEOUT_USEC, error, reply);
     sd_bus_message_unref(call);
+    return r;
+}
+
+static int open_system_bus(sd_bus **bus);
+static void set_error(char *name, size_t name_size, char *message,
+                      size_t message_size, const char *error_name,
+                      const char *error_message);
+
+static int request_profile(const char *profile, char *selected, size_t selected_size,
+                           char *error_name, size_t error_name_size,
+                           char *error_message, size_t error_message_size)
+{
+    sd_bus *bus = NULL;
+    sd_bus_error error = SD_BUS_ERROR_NULL;
+    sd_bus_message *call = NULL, *reply = NULL;
+    int r = open_system_bus(&bus);
+    if (r < 0) {
+        set_error(error_name, error_name_size, error_message, error_message_size,
+                  "org.freedesktop.DBus.Error.NoServer", strerror(-r));
+        return -1;
+    }
+    r = sd_bus_message_new_method_call(bus, &call, BUS_NAME, OBJECT_PATH,
+                                       INTERFACE, "SetProfile");
+    if (r >= 0) r = sd_bus_message_append(call, "s", profile);
+    if (r >= 0)
+        r = sd_bus_call(bus, call, MUTATION_TIMEOUT_USEC, &error, &reply);
+    if (r < 0) {
+        set_error(error_name, error_name_size, error_message, error_message_size,
+                  error.name ? error.name : "org.freedesktop.DBus.Error.Failed",
+                  error.message ? error.message : "profile request failed");
+        r = -1;
+        goto done;
+    }
+    const char *effective = NULL;
+    r = sd_bus_message_read(reply, "s", &effective);
+    if (r <= 0 || !effective || strlen(effective) >= selected_size) {
+        set_error(error_name, error_name_size, error_message, error_message_size,
+                  "org.maccontrol.Macfand1.Error.InvalidReply",
+                  "SetProfile returned an invalid response");
+        r = -1;
+        goto done;
+    }
+    strcpy(selected, effective);
+    r = 0;
+done:
+    sd_bus_message_unref(call);
+    sd_bus_message_unref(reply);
+    sd_bus_error_free(&error);
+    sd_bus_unref(bus);
     return r;
 }
 
@@ -575,6 +625,48 @@ static int print_profiles(char profiles[PROFILE_COUNT_MAX][CAPABILITY_MAX],
     return ferror(stdout) ? 1 : 0;
 }
 
+static int select_profile(const char *profile)
+{
+    char profiles[PROFILE_COUNT_MAX][CAPABILITY_MAX] = {{0}};
+    size_t count = 0;
+    char error_name[ERROR_MAX] = {0};
+    char error_message[ERROR_MAX] = {0};
+    if (!profile || !profile[0] || strlen(profile) >= 32) {
+        fprintf(stderr, "macctl: profile identifier must be 1..31 bytes\n");
+        return 2;
+    }
+    collect_profiles(profiles, &count, error_name, sizeof(error_name),
+                     error_message, sizeof(error_message));
+    if (error_name[0]) {
+        fprintf(stderr, "macctl: cannot list profiles: %s: %s\n",
+                error_name, error_message);
+        return 1;
+    }
+    bool advertised = false;
+    for (size_t i = 0; i < count; i++)
+        if (!strcmp(profile, profiles[i])) advertised = true;
+    if (!advertised) {
+        fprintf(stderr, "macctl: unsupported profile '%s' (use 'macctl fan profiles')\n",
+                profile);
+        return 2;
+    }
+    char selected[CAPABILITY_MAX] = {0};
+    error_name[0] = error_message[0] = '\0';
+    if (request_profile(profile, selected, sizeof(selected),
+                        error_name, sizeof(error_name),
+                        error_message, sizeof(error_message)) < 0) {
+        fprintf(stderr, "macctl: profile request failed: %s: %s\n",
+                error_name, error_message);
+        return 1;
+    }
+    if (strcmp(profile, selected)) {
+        fprintf(stderr, "macctl: daemon selected unexpected profile '%s'\n", selected);
+        return 1;
+    }
+    printf("Active fan profile: %s\n", selected);
+    return ferror(stdout) ? 1 : 0;
+}
+
 static int print_json(const struct component_status *status)
 {
     struct timespec now;
@@ -653,6 +745,7 @@ static void usage(FILE *out)
           "       macctl sensors [--json]\n"
           "       macctl fan status [--json]\n"
           "       macctl fan profiles [--json]\n"
+          "       macctl fan profile NAME\n"
           "       macctl --help\n"
           "       macctl --version\n", out);
 }
@@ -672,7 +765,15 @@ int main(int argc, char **argv)
         return 0;
     }
     if (argc >= 3 && !strcmp(argv[1], "fan") &&
-        (!strcmp(argv[2], "status") || !strcmp(argv[2], "profiles"))) {
+        (!strcmp(argv[2], "status") || !strcmp(argv[2], "profiles") ||
+         !strcmp(argv[2], "profile"))) {
+        if (!strcmp(argv[2], "profile")) {
+            if (argc != 4) {
+                usage(stderr);
+                return 2;
+            }
+            return select_profile(argv[3]);
+        }
         if (argc > 4 || (argc == 4 && strcmp(argv[3], "--json"))) {
             usage(stderr);
             return 2;
