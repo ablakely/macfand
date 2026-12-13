@@ -201,10 +201,12 @@ int main(void)
     strcpy(fans[0].sensor_keys[0], "TCXC");
     strcpy(fans[0].sensor_keys[1], "TG0D");
     fans[0].sensor_key_valid[0] = true;
-    struct sensor sensors[3] = {{.id=1,.valid=true,.value=61.5f,.last_valid_usec=1},
-        {.id=3,.valid=false,.value=NAN,.last_valid_usec=1}, {.id=4,.valid=false,.value=NAN}};
+    struct sensor sensors[4] = {{.id=1,.valid=true,.value=61.5f,.last_valid_usec=1},
+        {.id=3,.valid=false,.value=NAN,.last_valid_usec=1}, {.id=4,.valid=false,.value=NAN},
+        {.id=0,.valid=true,.value=25.5f,.last_valid_usec=1,.power_supply_sensor=true}};
     strcpy(sensors[0].key, "TCXC"); strcpy(sensors[1].key, "TG0D");
-    struct applesmc smc = { .fan_cnt=2, .sensor_cnt=3, .active_sensors=1, .temp_max=61.5f,
+    strcpy(sensors[3].key, "power_supply:BAT0:temp");
+    struct applesmc smc = { .fan_cnt=2, .sensor_cnt=4, .active_sensors=2, .temp_max=61.5f,
                             .emergency_temp=90,
                             .observation_usec=1, .observation_time_valid=true,
                             .detected_model_id="MacBookPro11,5", .profile_model_id="macbookpro11,5",
@@ -664,6 +666,11 @@ int main(void)
     assert(sd_bus_message_enter_container(reply, 'r', "isdbt") > 0);
     assert(sd_bus_message_read(reply, "isdbt", &sensor_id, &sensor_key, &temperature, &valid, &age) > 0);
     assert(sensor_id == 4 && !valid && isnan(temperature) && age == UINT64_MAX);
+    assert(sd_bus_message_exit_container(reply) > 0);
+    assert(sd_bus_message_enter_container(reply, 'r', "isdbt") > 0);
+    assert(sd_bus_message_read(reply, "isdbt", &sensor_id, &sensor_key, &temperature, &valid, &age) > 0);
+    assert(sensor_id == 0 && !strcmp(sensor_key, "power_supply:BAT0:temp") && valid && temperature == 25.5);
+    assert(sd_bus_message_exit_container(reply) > 0);
     /* never-valid sensor is unavailable, not zero degrees */
     sd_bus_message_unref(reply); reply = NULL;
     uint64_t saved_sensor_time = sensors[0].last_valid_usec;
@@ -682,6 +689,10 @@ int main(void)
     assert(sd_bus_message_enter_container(reply, 'r', "isdbt") > 0);
     assert(sd_bus_message_read(reply, "isdbt", &sensor_id, &sensor_key, &temperature, &valid, &age) > 0);
     assert(sensor_id == 4 && !valid && isnan(temperature) && age == UINT64_MAX);
+    assert(sd_bus_message_exit_container(reply) > 0);
+    assert(sd_bus_message_enter_container(reply, 'r', "isdbt") > 0);
+    assert(sd_bus_message_read(reply, "isdbt", &sensor_id, &sensor_key, &temperature, &valid, &age) > 0);
+    assert(sensor_id == 0 && !strcmp(sensor_key, "power_supply:BAT0:temp") && valid && temperature == 25.5);
     assert(sd_bus_message_exit_container(reply) > 0);
     assert(sd_bus_message_exit_container(reply) > 0);
     sensors[0].last_valid_usec = saved_sensor_time;
