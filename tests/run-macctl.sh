@@ -74,8 +74,10 @@ assert result["schema_version"] == 1
 session = result["session_display"]
 assert session["available"] is True
 assert session["api_major"] == 1
-assert session["topology"]["outputs"] == ["eDP-1", "HDMI-1"]
+assert session["topology"]["outputs"] == [["eDP-1", {}]]
 assert session["topology"]["gtk-window-scaling-factor"] == 2
+assert session["topology"]["provider-state"] == "fresh"
+assert session["topology"]["snapshot-age-usec"] == 1000
 PY
     XDG_SESSION_ID=macctl-test "$client" display topology > "$temp/display-topology.txt"
     grep -q "Session display topology (API 1):" "$temp/display-topology.txt"
