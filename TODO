@@ -1,9 +1,14 @@
-# from a long time ago...
-- A gui would be nice.
-----------------------------------
+# Current work is tracked in ROADMAP.md.
 
-TODO:
-    - New config file format
-        - add machine identifier
-    - More sensor descriptions
-    - Run modes (quiet, moderate, full)
+Historical entries from the original project TODO:
+
+- GUI: superseded by the separate mac-applet and mac-overview plans in
+  docs/maccontrol-integration.md. Do not combine either application with the
+  standalone macfand daemon.
+- Run modes (quiet, moderate, full): the development branch has named thermal
+  profiles (`quiet`, `balanced`, `performance`, `maximum-cooling`, and
+  `apple-automatic`) exposed through D-Bus. Their behavior and safety rules
+  are documented in docs/dbus-interface.md.
+- New config file format and additional sensor descriptions remain deferred.
+  Preserve libconfig and existing profile compatibility; add sensor meanings
+  only when supported by reliable model-specific evidence.
