@@ -319,6 +319,31 @@ assert component["error"]["name"].endswith("InvalidReply")
 PY
     kill "$mock_pid"
     wait "$mock_pid" 2>/dev/null || true
+    MACCTL_BAD_API_VERSION=1 "$mock" &
+    mock_pid=$!
+    attempt=0
+    while :; do
+        "$client" status --json > "$temp/bad-api-version.json"
+        if grep -q "InvalidReply" "$temp/bad-api-version.json"; then break; fi
+        attempt=$((attempt + 1))
+        if [ "$attempt" -ge 50 ]; then
+            echo "macctl did not reject a malformed API major" >&2
+            cat "$temp/bad-api-version.json" >&2
+            exit 1
+        fi
+        sleep 0.02
+    done
+    python3 - "$temp/bad-api-version.json" <<PY
+import json, sys
+with open(sys.argv[1], encoding="utf-8") as stream:
+    result = json.load(stream)
+component = result["components"]["macfand"]
+assert result["schema_version"] == 1
+assert component["availability"] == "unavailable"
+assert component["error"]["name"].endswith("InvalidReply")
+PY
+    kill "$mock_pid"
+    wait "$mock_pid" 2>/dev/null || true
     mock_pid=
     "$client" status --json > "$temp/unavailable.json"
     python3 - "$temp/unavailable.json" <<PY

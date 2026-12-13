@@ -252,6 +252,17 @@ static bool message_consumed(const sd_bus_message *message)
     return sd_bus_message_at_end((sd_bus_message *)message, 1) > 0;
 }
 
+static bool api_major_valid(const char *version)
+{
+    if (!version || !version[0]) return false;
+    for (const unsigned char *p = (const unsigned char *)version; *p; p++)
+        if (*p < '0' || *p > '9') return false;
+    errno = 0;
+    char *end = NULL;
+    unsigned long major = strtoul(version, &end, 10);
+    return !errno && end && !*end && major > 0 && major <= UINT32_MAX;
+}
+
 static bool parse_observation_time(const char *json, uint64_t *observed)
 {
     const char *field = strstr(json, "\"observation_age_usec\":");
@@ -409,6 +420,7 @@ static int collect_status(struct component_status *status)
     r = sd_bus_message_read(reply, "ss", &daemon_version, &api_version);
     if (r <= 0 || !daemon_version || !api_version ||
         !daemon_version[0] || !api_version[0] ||
+        !api_major_valid(api_version) ||
         strlen(daemon_version) >= sizeof(status->daemon_version) ||
         strlen(api_version) >= sizeof(status->api_version) ||
         !message_consumed(reply)) {
