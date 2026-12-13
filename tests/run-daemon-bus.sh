@@ -239,6 +239,31 @@ daemonpid=
 [ "$(cat "$hw/hwmon0/pwm1_enable")" = 2 ]
 [ ! -e "$tmp/macfand.pid" ]
 
+# The standalone no-D-Bus build must also restore firmware control when a
+# signal interrupts its ordinary polling sleep.
+cc -std=gnu99 -Wall -Wextra ${CFLAGS:-} -Iinclude \
+    "-DHWMON_DIR=\"$hw\"" "-DCFG_FILE=\"$tmp/macfand.conf\"" \
+    "-DPROC_DIR=\"$tmp/proc\"" "-DPID_FILE=\"$tmp/macfand-no-dbus.pid\"" \
+    src/applesmc.c src/config.c src/control.c src/dbus_stub.c src/logger.c \
+    src/macfan.c src/util.c -lconfig -lm ${LDFLAGS:-} -o "$tmp/macfand-no-dbus-test"
+cat > "$tmp/macfand.conf" <<EOF
+config: { modelID = "test1,1"; profileDir = "$tmp/profiles"; polling_interval = 30; };
+EOF
+"$tmp/macfand-no-dbus-test" -n -d >"$tmp/no-dbus.log" 2>&1 &
+daemonpid=$!
+i=0
+until [ "$(cat "$hw/hwmon0/pwm1_enable")" = 1 ]; do
+    kill -0 "$daemonpid"
+    [ "$i" -lt 100 ] || { cat "$tmp/no-dbus.log" >&2; exit 1; }
+    sleep 0.02; i=$((i+1))
+done
+kill -TERM "$daemonpid"
+wait "$daemonpid"
+daemonpid=
+[ "$(cat "$hw/hwmon0/pwm1_enable")" = 2 ]
+[ ! -e "$tmp/macfand-no-dbus.pid" ]
+echo 'standalone no-D-Bus signal restoration test PASS'
+
 # Startup rejection after lock acquisition removes the owned PID file.
 printf 'not a valid config {' > "$tmp/macfand.conf"
 if DBUS_SYSTEM_BUS_ADDRESS="unix:path=$tmp/bus" "$tmp/macfand-test" -n -d >"$tmp/bad-config.log" 2>&1; then
