@@ -613,11 +613,13 @@ static int read_fan_rows(sd_bus_message *reply, struct fan_reading *fans,
         else
             r = sd_bus_message_read(reply, "iiiiibb", &id, &requested, &rpm,
                                     &minimum, &maximum, &valid, &controlled);
-        if (r <= 0 || (valid != 0 && valid != 1) ||
+        if (r <= 0 || id <= 0 || (valid != 0 && valid != 1) ||
+            (valid && rpm < 0) ||
+            (!telemetry && (minimum < 0 || maximum <= minimum)) ||
             (!telemetry && controlled != 0 && controlled != 1)) {
             set_error(error_name, error_name_size, error_message, error_message_size,
                       "org.maccontrol.Macfand1.Error.InvalidReply",
-                      "fan method returned a malformed row");
+                      "fan method returned a malformed row or invalid hardware limits");
             return -1;
         }
         size_t index = 0;

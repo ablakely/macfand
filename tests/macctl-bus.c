@@ -70,7 +70,9 @@ static int get_fans(sd_bus_message *call, void *userdata, sd_bus_error *error)
     int r = sd_bus_message_new_method_return(call, &reply);
     if (r >= 0) r = sd_bus_message_open_container(reply, 'a', "(iiiiibb)");
     if (r >= 0) r = sd_bus_message_open_container(reply, 'r', "iiiiibb");
-    if (r >= 0) r = sd_bus_message_append(reply, "iiiiibb", 1, 3200, 3180, 2000, 6000, 1, 1);
+    int first_id = getenv("MACCTL_BAD_FAN_ID") ? 0 : 1;
+    int first_max = getenv("MACCTL_BAD_FAN_BOUNDS") ? 1000 : 6000;
+    if (r >= 0) r = sd_bus_message_append(reply, "iiiiibb", first_id, 3200, 3180, 2000, first_max, 1, 1);
     if (r >= 0) r = sd_bus_message_close_container(reply);
     if (r >= 0) r = sd_bus_message_open_container(reply, 'r', "iiiiibb");
     if (r >= 0) r = sd_bus_message_append(reply, "iiiiibb", 2, 2800, 0, 1800, 5500, 0, 1);

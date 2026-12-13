@@ -23,6 +23,32 @@ dbus-run-session -- sh -eu -c '
     mock_pid=$!
     trap "kill \$mock_pid 2>/dev/null || true; wait \$mock_pid 2>/dev/null || true" EXIT HUP INT TERM
 
+    run_invalid_fan_reply() {
+        mode=$1
+        filename=$2
+        env "$mode=1" "$mock" &
+        mock_pid=$!
+        attempt=0
+        while :; do
+            "$client" fan status --json > "$temp/$filename.json"
+            if grep -q "InvalidReply" "$temp/$filename.json"; then break; fi
+            attempt=$((attempt + 1))
+            if [ "$attempt" -ge 50 ]; then
+                echo "macctl did not reject $mode" >&2
+                cat "$temp/$filename.json" >&2
+                exit 1
+            fi
+            sleep 0.02
+        done
+        python3 - "$temp/$filename.json" <<PY
+import json, sys
+with open(sys.argv[1], encoding="utf-8") as stream:
+    result = json.load(stream)
+assert result["fans"] is None
+assert result["error"]["name"].endswith("InvalidReply")
+PY
+    }
+
     attempt=0
     while :; do
         "$client" status --json > "$temp/available.json" || true
@@ -204,6 +230,12 @@ with open(sys.argv[1], encoding="utf-8") as stream:
 assert result["fans"] is None
 assert result["error"]["name"].endswith("InvalidReply")
 PY
+    kill "$mock_pid"
+    wait "$mock_pid" 2>/dev/null || true
+    run_invalid_fan_reply MACCTL_BAD_FAN_ID bad-fan-id
+    kill "$mock_pid"
+    wait "$mock_pid" 2>/dev/null || true
+    run_invalid_fan_reply MACCTL_BAD_FAN_BOUNDS bad-fan-bounds
     "$client" --bad >/dev/null 2>&1 && exit 1 || code=$?
     [ "${code:-0}" -eq 2 ]
     kill "$mock_pid"
