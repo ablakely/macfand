@@ -5,7 +5,7 @@
 - System bus name: `org.maccontrol.Macfand1`
 - Object: `/org/maccontrol/Macfand1`
 - Interface: `org.maccontrol.Macfand1`
-- API version: string `1`, returned by `GetVersion` with daemon version.
+- API version: string `1`, returned by `GetVersion` with daemon version. Clients interpret it as a positive decimal API major bounded to `uint32`; malformed or empty version replies are invalid service responses.
 - Daemon version: the `VERSION` value from the project Makefile, compiled into the D-Bus reply so it cannot drift from packaged builds.
 
 The interface is additive within an API major version. A future incompatible method/signature change requires a new major interface name. Clients must discover capabilities and handle unknown methods/properties. Status calls are unprivileged and read cached daemon observations; they do not perform sysfs reads in the method callback. `sensor.observation-age` advertises `GetStatus.observation_age_usec`.
