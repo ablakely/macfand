@@ -17,6 +17,9 @@ macctl \- read MacControl service status
 .B macctl fan status
 [\fB--json\fR]
 .br
+.B macctl fan profiles
+[\fB--json\fR]
+.br
 .B macctl
 [\fB--help\fR|\fB--version\fR]
 .SH DESCRIPTION
@@ -30,6 +33,9 @@ prints cached temperature sensor observations, validity, and sample age. Unavail
 .PP
 .B macctl fan status
 prints cached fan targets, actual RPM validity and age, hardware limits, and whether macfand owns manual control. It does not change fan state.
+.PP
+.B macctl fan profiles
+lists only profile identifiers returned by macfand.
 .PP
 Status inspection is read-only and does not require root privileges. The client never writes sysfs or SMC controls. It uses bounded D-Bus method-call timeouts; unavailable services are reported in the output while status commands exit successfully if output was produced.
 .SH OPTIONS

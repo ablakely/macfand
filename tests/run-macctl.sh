@@ -75,6 +75,24 @@ assert result["fans"][1] == {
     "manual_control": True, "rpm_age_usec": None
 }
 PY
+    "$client" fan profiles > "$temp/profiles.txt"
+    grep -qx "configured" "$temp/profiles.txt"
+    grep -qx "apple-automatic" "$temp/profiles.txt"
+    grep -qx "quiet" "$temp/profiles.txt"
+    grep -qx "balanced" "$temp/profiles.txt"
+    grep -qx "performance" "$temp/profiles.txt"
+    grep -qx "maximum-cooling" "$temp/profiles.txt"
+    "$client" fan profiles --json > "$temp/profiles.json"
+    python3 - "$temp/profiles.json" <<PY
+import json, sys
+with open(sys.argv[1], encoding="utf-8") as stream:
+    result = json.load(stream)
+assert result == {
+    "schema_version": 1,
+    "profiles": ["configured", "apple-automatic", "quiet", "balanced",
+                 "performance", "maximum-cooling"]
+}
+PY
     python3 - "$temp/available.json" <<PY
 import json, sys
 with open(sys.argv[1], encoding="utf-8") as stream:

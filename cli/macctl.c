@@ -21,6 +21,7 @@
 #define CAPABILITY_COUNT_MAX 128
 #define SENSOR_COUNT_MAX 256
 #define FAN_COUNT_MAX 32
+#define PROFILE_COUNT_MAX 32
 #ifndef MACCTL_VERSION
 #define MACCTL_VERSION "unknown"
 #endif
@@ -495,6 +496,85 @@ static int print_fans(const struct fan_reading *fans, size_t count,
     return ferror(stdout) ? 1 : 0;
 }
 
+static int collect_profiles(char profiles[PROFILE_COUNT_MAX][CAPABILITY_MAX],
+                            size_t *count, char *error_name, size_t error_name_size,
+                            char *error_message, size_t error_message_size)
+{
+    sd_bus *bus = NULL;
+    sd_bus_error error = SD_BUS_ERROR_NULL;
+    sd_bus_message *reply = NULL;
+    int r = open_system_bus(&bus);
+    if (r < 0) {
+        set_error(error_name, error_name_size, error_message, error_message_size,
+                  "org.freedesktop.DBus.Error.NoServer", strerror(-r));
+        return 0;
+    }
+    r = call_method(bus, "GetProfiles", &reply, &error);
+    if (r < 0) {
+        set_error(error_name, error_name_size, error_message, error_message_size,
+                  error.name ? error.name : "org.freedesktop.DBus.Error.Failed",
+                  error.message ? error.message : "GetProfiles failed");
+        goto done;
+    }
+    r = sd_bus_message_enter_container(reply, 'a', "s");
+    if (r <= 0) {
+        set_error(error_name, error_name_size, error_message, error_message_size,
+                  "org.maccontrol.Macfand1.Error.InvalidReply",
+                  "GetProfiles returned an invalid response");
+        goto done;
+    }
+    const char *profile = NULL;
+    while ((r = sd_bus_message_read(reply, "s", &profile)) > 0) {
+        if (!profile || strlen(profile) >= CAPABILITY_MAX || *count >= PROFILE_COUNT_MAX) {
+            set_error(error_name, error_name_size, error_message, error_message_size,
+                      "org.maccontrol.Macfand1.Error.InvalidReply",
+                      "GetProfiles response exceeds client limits");
+            *count = 0;
+            goto done;
+        }
+        strcpy(profiles[(*count)++], profile);
+    }
+    if (r < 0 || sd_bus_message_exit_container(reply) < 0) {
+        set_error(error_name, error_name_size, error_message, error_message_size,
+                  "org.maccontrol.Macfand1.Error.InvalidReply",
+                  "GetProfiles response could not be decoded");
+        *count = 0;
+    }
+done:
+    sd_bus_message_unref(reply);
+    sd_bus_error_free(&error);
+    sd_bus_unref(bus);
+    return 0;
+}
+
+static int print_profiles(char profiles[PROFILE_COUNT_MAX][CAPABILITY_MAX],
+                          size_t count, const char *error_name,
+                          const char *error_message, bool json)
+{
+    if (error_name[0]) {
+        if (json) {
+            fputs("{\"schema_version\":1,\"profiles\":null,\"error\":{\"name\":", stdout);
+            json_string(stdout, error_name);
+            fputs(",\"message\":", stdout);
+            json_string(stdout, error_message);
+            fputs("}}\n", stdout);
+        } else printf("Profiles unavailable: %s: %s\n", error_name, error_message);
+        return ferror(stdout) ? 1 : 0;
+    }
+    if (json) {
+        fputs("{\"schema_version\":1,\"profiles\":[", stdout);
+        for (size_t i = 0; i < count; i++) {
+            if (i) putchar(',');
+            json_string(stdout, profiles[i]);
+        }
+        fputs("]}\n", stdout);
+    } else {
+        if (!count) puts("No thermal profiles are available.");
+        for (size_t i = 0; i < count; i++) puts(profiles[i]);
+    }
+    return ferror(stdout) ? 1 : 0;
+}
+
 static int print_json(const struct component_status *status)
 {
     struct timespec now;
@@ -572,6 +652,7 @@ static void usage(FILE *out)
           "       macctl info [--json]\n"
           "       macctl sensors [--json]\n"
           "       macctl fan status [--json]\n"
+          "       macctl fan profiles [--json]\n"
           "       macctl --help\n"
           "       macctl --version\n", out);
 }
@@ -581,6 +662,7 @@ int main(int argc, char **argv)
     bool json = false;
     bool sensors_command = false;
     bool fans_command = false;
+    bool profiles_command = false;
     if (argc == 2 && !strcmp(argv[1], "--help")) {
         usage(stdout);
         return 0;
@@ -589,12 +671,14 @@ int main(int argc, char **argv)
         puts("macctl " MACCTL_VERSION);
         return 0;
     }
-    if (argc >= 3 && !strcmp(argv[1], "fan") && !strcmp(argv[2], "status")) {
+    if (argc >= 3 && !strcmp(argv[1], "fan") &&
+        (!strcmp(argv[2], "status") || !strcmp(argv[2], "profiles"))) {
         if (argc > 4 || (argc == 4 && strcmp(argv[3], "--json"))) {
             usage(stderr);
             return 2;
         }
-        fans_command = true;
+        fans_command = !strcmp(argv[2], "status");
+        profiles_command = !strcmp(argv[2], "profiles");
         json = argc == 4;
     } else if ((argc < 2 || argc > 3) ||
                (strcmp(argv[1], "status") && strcmp(argv[1], "info") &&
@@ -624,6 +708,15 @@ int main(int argc, char **argv)
         collect_fans(fans, &count, error_name, sizeof(error_name),
                      error_message, sizeof(error_message));
         return print_fans(fans, count, error_name, error_message, json);
+    }
+    if (profiles_command) {
+        char profiles[PROFILE_COUNT_MAX][CAPABILITY_MAX] = {{0}};
+        size_t count = 0;
+        char error_name[ERROR_MAX] = {0};
+        char error_message[ERROR_MAX] = {0};
+        collect_profiles(profiles, &count, error_name, sizeof(error_name),
+                         error_message, sizeof(error_message));
+        return print_profiles(profiles, count, error_name, error_message, json);
     }
 
     struct component_status status = {0};

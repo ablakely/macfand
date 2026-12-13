@@ -94,6 +94,25 @@ static int get_fan_telemetry(sd_bus_message *call, void *userdata, sd_bus_error 
     return r;
 }
 
+static int get_profiles(sd_bus_message *call, void *userdata, sd_bus_error *error)
+{
+    (void)userdata;
+    (void)error;
+    static const char *profiles[] = {
+        "configured", "apple-automatic", "quiet", "balanced",
+        "performance", "maximum-cooling"
+    };
+    sd_bus_message *reply = NULL;
+    int r = sd_bus_message_new_method_return(call, &reply);
+    if (r >= 0) r = sd_bus_message_open_container(reply, 'a', "s");
+    for (size_t i = 0; r >= 0 && i < sizeof(profiles) / sizeof(profiles[0]); i++)
+        r = sd_bus_message_append(reply, "s", profiles[i]);
+    if (r >= 0) r = sd_bus_message_close_container(reply);
+    if (r >= 0) r = sd_bus_send(sd_bus_message_get_bus(call), reply, NULL);
+    sd_bus_message_unref(reply);
+    return r;
+}
+
 static const sd_bus_vtable vtable[] = {
     SD_BUS_VTABLE_START(0),
     SD_BUS_METHOD("GetVersion", "", "ss", get_version, SD_BUS_VTABLE_UNPRIVILEGED),
@@ -102,6 +121,7 @@ static const sd_bus_vtable vtable[] = {
     SD_BUS_METHOD("GetSensors", "", "a(isdbt)", get_sensors, SD_BUS_VTABLE_UNPRIVILEGED),
     SD_BUS_METHOD("GetFans", "", "a(iiiiibb)", get_fans, SD_BUS_VTABLE_UNPRIVILEGED),
     SD_BUS_METHOD("GetFanTelemetry", "", "a(iibt)", get_fan_telemetry, SD_BUS_VTABLE_UNPRIVILEGED),
+    SD_BUS_METHOD("GetProfiles", "", "as", get_profiles, SD_BUS_VTABLE_UNPRIVILEGED),
     SD_BUS_VTABLE_END
 };
 

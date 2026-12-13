@@ -50,6 +50,7 @@ make macctl
 ./macctl sensors
 ./macctl sensors --json
 ./macctl fan status
+./macctl fan profiles
 ```
 
 The JSON responses use schema version 1 and represent unavailable sensors and fan RPM observations as `null` with separate validity fields. The current prototype queries macfand and reports maccontrold as not implemented. `make install-cli` installs the client separately; status inspection does not require sudo. Mutating and other proposed macctl commands remain future work.
