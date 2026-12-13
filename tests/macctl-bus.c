@@ -28,6 +28,9 @@ static int get_status(sd_bus_message *call, void *userdata, sd_bus_error *error)
         return sd_bus_reply_method_return(call, "ss",
             "{\"model_id\":\"MacBookProTest\",\"observation_age_usec\":1000}",
             "unexpected");
+    if (getenv("MACCTL_AGE_IN_STRING"))
+        return sd_bus_reply_method_return(call, "s",
+            "{\"model_id\":\"text \\\"observation_age_usec\\\":999999999\",\"observation_age_usec\":1000}");
     if (getenv("MACCTL_MALFORMED_STATUS"))
         return sd_bus_reply_method_return(call, "s", "{\"model_id\":}");
     return sd_bus_reply_method_return(call, "s",

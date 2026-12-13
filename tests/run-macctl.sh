@@ -65,6 +65,48 @@ PY
         fi
         sleep 0.02
     done
+    kill "$mock_pid"
+    wait "$mock_pid" 2>/dev/null || true
+    MACCTL_AGE_IN_STRING=1 "$mock" &
+    mock_pid=$!
+    attempt=0
+    while :; do
+        "$client" status --json > "$temp/age-in-string.json"
+        if grep -q "\"availability\":\"available\"" "$temp/age-in-string.json"; then break; fi
+        attempt=$((attempt + 1))
+        if [ "$attempt" -ge 50 ]; then
+            echo "macctl did not collect the synthetic age-in-string status" >&2
+            cat "$temp/age-in-string.json" >&2
+            exit 1
+        fi
+        sleep 0.02
+    done
+    python3 - "$temp/age-in-string.json" <<PY
+import json, sys
+with open(sys.argv[1], encoding="utf-8") as stream:
+    result = json.load(stream)
+component = result["components"]["macfand"]
+generated = result["generated_monotonic_usec"]
+observed = component["observed_monotonic_usec"]
+assert observed is not None
+assert 0 <= generated - observed < 250000
+PY
+    kill "$mock_pid"
+    wait "$mock_pid" 2>/dev/null || true
+    "$mock" &
+    mock_pid=$!
+    attempt=0
+    while :; do
+        "$client" status --json > "$temp/reconnected.json"
+        if grep -q "\"availability\":\"available\"" "$temp/reconnected.json"; then break; fi
+        attempt=$((attempt + 1))
+        if [ "$attempt" -ge 50 ]; then
+            echo "macctl did not reconnect to the default mock" >&2
+            cat "$temp/reconnected.json" >&2
+            exit 1
+        fi
+        sleep 0.02
+    done
     "$client" info > "$temp/human.txt"
     grep -q "macfand: available (version test-version, API 1)" "$temp/human.txt"
     grep -q "fan.control" "$temp/human.txt"

@@ -265,16 +265,50 @@ static bool api_major_valid(const char *version)
 
 static bool parse_observation_time(const char *json, uint64_t *observed)
 {
-    const char *field = strstr(json, "\"observation_age_usec\":");
-    if (!field) return false;
-    field += strlen("\"observation_age_usec\":");
-    if (!strncmp(field, "null", 4)) return false;
-    if (*field < '0' || *field > '9') return false;
-
-    errno = 0;
-    char *end = NULL;
-    uint64_t age = strtoull(field, &end, 10);
-    if (errno || end == field || (*end != ',' && *end != '}')) return false;
+    struct json_cursor cursor = {
+        .current = (const unsigned char *)json,
+        .end = (const unsigned char *)json + strlen(json),
+    };
+    json_skip_space(&cursor);
+    if (cursor.current == cursor.end || *cursor.current++ != '{') return false;
+    uint64_t age = 0;
+    bool found = false;
+    for (;;) {
+        json_skip_space(&cursor);
+        const unsigned char *key_start = cursor.current;
+        if (!json_parse_string(&cursor)) return false;
+        size_t key_size = (size_t)(cursor.current - key_start);
+        static const char age_key[] = "\"observation_age_usec\"";
+        bool is_age = key_size == sizeof(age_key) - 1 &&
+                      !memcmp(key_start, age_key, sizeof(age_key) - 1);
+        json_skip_space(&cursor);
+        if (cursor.current == cursor.end || *cursor.current++ != ':') return false;
+        json_skip_space(&cursor);
+        if (is_age) {
+            if (found) return false;
+            found = true;
+            if (cursor.current == cursor.end || *cursor.current < '0' ||
+                *cursor.current > '9') return false;
+            age = 0;
+            do {
+                unsigned int digit = *cursor.current++ - '0';
+                if (age > (UINT64_MAX - digit) / 10) return false;
+                age = age * 10 + digit;
+            } while (cursor.current < cursor.end && *cursor.current >= '0' &&
+                     *cursor.current <= '9');
+        } else if (!json_parse_value(&cursor)) {
+            return false;
+        }
+        json_skip_space(&cursor);
+        if (cursor.current == cursor.end) return false;
+        if (*cursor.current == '}') {
+            cursor.current++;
+            break;
+        }
+        if (*cursor.current++ != ',') return false;
+    }
+    json_skip_space(&cursor);
+    if (cursor.current != cursor.end || !found) return false;
     struct timespec now;
     if (clock_gettime(CLOCK_MONOTONIC, &now) < 0 || now.tv_sec < 0 || now.tv_nsec < 0)
         return false;
