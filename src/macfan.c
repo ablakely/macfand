@@ -454,7 +454,16 @@ int main(int argc, char *argv[])
             }
         }
 #else
-        sleep((unsigned int)cf.pollingInterval);
+        int wait_result;
+        do {
+            wait_result = clock_nanosleep(CLOCK_MONOTONIC, TIMER_ABSTIME, &next_control, NULL);
+        } while (wait_result == EINTR && running && !reload);
+        if (wait_result && wait_result != EINTR) {
+            errno = wait_result;
+            perror("macfand monotonic wait");
+            exit_status = EXIT_FAILURE;
+            running = 0;
+        }
 #endif
     }
 
