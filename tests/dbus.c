@@ -9,6 +9,7 @@
 #include <stdatomic.h>
 #include <time.h>
 #include <signal.h>
+#include <stdint.h>
 #include <unistd.h>
 #include <sys/stat.h>
 #include <systemd/sd-bus.h>
@@ -137,6 +138,33 @@ static int check_authorization(sd_bus_message *m, void *userdata, sd_bus_error *
         smc->control_fault_fan_id = 0;
     }
     assert(!strcmp(sd_bus_message_get_signature(m, true), "(sa{sv})sa{ss}us"));
+    /* Verify the daemon asks PolicyKit about this exact D-Bus caller and
+     * action, rather than authorizing a process identity or another action. */
+    const char *subject_kind = NULL, *entry_key = NULL, *subject_name = NULL;
+    const char *action = NULL, *cancel_id = NULL;
+    uint32_t flags = 0;
+    assert(sd_bus_message_enter_container(m, 'r', "sa{sv}") > 0);
+    assert(sd_bus_message_read(m, "s", &subject_kind) > 0);
+    assert(!strcmp(subject_kind, "system-bus-name"));
+    assert(sd_bus_message_enter_container(m, 'a', "{sv}") > 0);
+    assert(sd_bus_message_enter_container(m, 'e', "sv") > 0);
+    assert(sd_bus_message_read(m, "s", &entry_key) > 0);
+    assert(!strcmp(entry_key, "name"));
+    assert(sd_bus_message_enter_container(m, 'v', "s") > 0);
+    assert(sd_bus_message_read(m, "s", &subject_name) > 0);
+    assert(subject_name && subject_name[0] == ':');
+    assert(sd_bus_message_exit_container(m) > 0);
+    assert(sd_bus_message_exit_container(m) > 0);
+    assert(sd_bus_message_exit_container(m) > 0);
+    assert(sd_bus_message_exit_container(m) > 0);
+    assert(sd_bus_message_read(m, "s", &action) > 0);
+    assert(!strcmp(action, "org.maccontrol.macfand.manage"));
+    const char *detail_key = NULL, *detail_value = NULL;
+    assert(sd_bus_message_enter_container(m, 'a', "{ss}") > 0);
+    assert(sd_bus_message_read(m, "{ss}", &detail_key, &detail_value) == 0);
+    assert(sd_bus_message_exit_container(m) > 0);
+    assert(sd_bus_message_read(m, "us", &flags, &cancel_id) > 0);
+    assert(flags == 1 && cancel_id && !cancel_id[0]);
     atomic_fetch_add(&polkit_calls, 1);
     int delay = atomic_load(&polkit_delay_us);
     if (delay) usleep((useconds_t)delay);
