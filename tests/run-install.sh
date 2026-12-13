@@ -13,6 +13,14 @@ root="$tmp/root"
 [ -f "$root/usr/share/macfand/machines/macpro5,1.conf" ]
 [ -f "$root/usr/lib/systemd/system/macfand.service" ]
 [ -f "$root/usr/share/polkit-1/actions/org.maccontrol.macfand.policy" ]
+policy="$root/usr/share/polkit-1/actions/org.maccontrol.macfand.policy"
+grep -Fq '<action id="org.maccontrol.macfand.manage">' "$policy"
+grep -Fq '<allow_any>no</allow_any>' "$policy"
+grep -Fq '<allow_inactive>auth_admin</allow_inactive>' "$policy"
+grep -Fq '<allow_active>auth_admin_keep</allow_active>' "$policy"
+if command -v xmllint >/dev/null 2>&1; then
+    xmllint --noout --nonet "$policy"
+fi
 env -u PREFIX sh macfand.service.gen > "$tmp/default-prefix.service"
 grep -q '^ExecStart=/usr/bin/macfand -n -d$' "$tmp/default-prefix.service"
 if grep -q '/usr/local' "$tmp/default-prefix.service"; then
@@ -43,4 +51,14 @@ make DESTDIR="$tmp/root" uninstall
 # Configuration and model profiles are deliberately preserved on uninstall.
 [ -f "$root/etc/macfand.conf" ]
 [ -f "$root/usr/share/macfand/machines/macpro5,1.conf" ]
+
+# The headless no-D-Bus build remains installable without shipping a Polkit
+# action for an interface that was not compiled into the daemon.
+make clean
+make WITH_DBUS=0
+make WITH_DBUS=0 DESTDIR="$tmp/no-dbus" install
+[ -x "$tmp/no-dbus/usr/bin/macfand" ]
+[ -f "$tmp/no-dbus/usr/lib/systemd/system/macfand.service" ]
+[ ! -e "$tmp/no-dbus/usr/share/polkit-1/actions/org.maccontrol.macfand.policy" ]
+make WITH_DBUS=0 DESTDIR="$tmp/no-dbus" uninstall
 echo 'staged install/uninstall tests PASS'
