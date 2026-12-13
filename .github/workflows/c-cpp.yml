@@ -18,7 +18,7 @@ jobs:
     - name: Install dependencies
       run: |
         sudo apt-get update
-        sudo apt-get install --yes build-essential libconfig-dev libsystemd-dev pkg-config dbus systemd
+        sudo apt-get install --yes build-essential libconfig-dev libsystemd-dev pkg-config dbus systemd python3
 
     - name: Build with D-Bus
       run: |

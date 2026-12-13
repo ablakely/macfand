@@ -1,0 +1,43 @@
+.TH MACCTL 1 "December 2026" "macctl 0.1.0" "User Commands"
+.SH NAME
+macctl \- read MacControl service status
+.SH SYNOPSIS
+.B macctl
+.B status
+[B--jsonR]
+.br
+.B macctl
+.B info
+[B--jsonR]
+.br
+.B macctl
+[B--helpR|B--versionR]
+.SH DESCRIPTION
+.B macctl status
+and
+.B macctl info
+query the system D-Bus API and report the macfand version, cached status, capabilities, and observation age. The initial prototype also reports maccontrold as unavailable until that service is implemented.
+.PP
+Status is read-only and does not require root privileges. The client never writes sysfs or SMC controls. It uses bounded D-Bus method-call timeouts; unavailable services are reported in the output while status itself exits successfully if output was produced.
+.SH OPTIONS
+.TP
+.B --json
+Print schema-versioned JSON suitable for scripts. Monotonic timestamps are valid only for the current boot. Missing samples and unavailable components remain explicit.
+.TP
+.B --help
+Show command usage.
+.TP
+.B --version
+Show the macctl client version.
+.SH EXIT STATUS
+.TP
+.B 0
+The read-only status result was produced, including when a service is unavailable.
+.TP
+.B 1
+Output could not be produced.
+.TP
+.B 2
+Invalid command syntax or arguments.
+.SH SEE ALSO
+.BR macfand (1)

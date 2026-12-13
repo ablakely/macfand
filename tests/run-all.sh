@@ -8,6 +8,7 @@ sh tests/run-model-detect.sh
 sh tests/run-hwmon.sh
 sh tests/run-external-hwmon.sh
 sh tests/run-discovery-fail.sh
+sh tests/run-macctl.sh
 sh tests/run-dbus.sh
 sh tests/run-daemon-bus.sh
 sh tests/run-aur-package.sh

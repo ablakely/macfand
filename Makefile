@@ -7,6 +7,7 @@
 # Aaron Blakely, June 2022
 
 VERSION = 1.1.0b
+MACCTL_VERSION = 0.1.0
 PREFIX = /usr
 MANPREFIX = $(PREFIX)/share/man
 DOCDIR = $(PREFIX)/share/doc/macfand
@@ -40,6 +41,11 @@ all: $(EXEC)
 $(EXEC): $(OBJECTS)
 	$(CC) $(LDFLAGS) -o $@ $^ $(LDLIBS)
 
+# macctl is a separate, optional D-Bus client. It is not part of macfand's
+# default build or runtime dependency set.
+macctl: cli/macctl.c
+	$(CC) $(CPPFLAGS) -DMACCTL_VERSION=\"$(MACCTL_VERSION)\" $(CFLAGS) $(shell pkg-config --cflags libsystemd) $(LDFLAGS) -o $@ $< $(shell pkg-config --libs libsystemd)
+
 $(OBJ)/%.o: $(SRC)/%.c | $(OBJ)
 	$(CC) $(CPPFLAGS) $(CFLAGS) -c $< -o $@
 
@@ -48,7 +54,7 @@ $(OBJ):
 
 
 clean:
-	rm -rf build macfand
+	rm -rf build macfand macctl
 
 install:
 	mkdir -p $(DESTDIR)$(PREFIX)/bin
@@ -91,4 +97,12 @@ uninstall:
 	rm -f $(DESTDIR)$(DOCDIR)/docs/*.md
 	rm -f $(DESTDIR)$(LICENSEDIR)/LICENSE
 
-.PHONY: all clean install uninstall
+install-cli: macctl
+	install -Dm755 macctl $(DESTDIR)$(PREFIX)/bin/macctl
+	install -Dm644 macctl.1 $(DESTDIR)$(MANPREFIX)/man1/macctl.1
+
+uninstall-cli:
+	rm -f $(DESTDIR)$(PREFIX)/bin/macctl
+	rm -f $(DESTDIR)$(MANPREFIX)/man1/macctl.1
+
+.PHONY: all clean install uninstall install-cli uninstall-cli

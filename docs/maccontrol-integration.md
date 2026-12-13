@@ -62,13 +62,13 @@ Macfand's current API contract is documented in [dbus-interface.md](dbus-interfa
 
 ## macctl
 
-**Repository bootstrap:** may share a repository/build system with maccontrold, but ship a distinct unprivileged executable. Use D-Bus clients and per-session services for session controls.
+**Repository/bootstrap status:** a minimal unprivileged `macctl status`/`info` prototype now lives in `cli/macctl.c` in this repository and builds only through the explicit `make macctl` target; it is not part of macfand's default build or package. It queries the macfand system-bus API with bounded calls and performs no privileged writes. A separate `make install-cli` target installs it and its manual page. maccontrold and macctl may later share a repository/build while remaining distinct executables and packages. Use per-session services for session controls.
 
 **CLI contract:** global `status`, `info`, `sensors`, and `diagnostics`; namespaced `fan`, `gpu`, `power`, `battery`, `display`, `keyboard`, and `overview` commands. Human output is default; `--json` has an explicit schema version. Unknown or unsupported operations return a stable nonzero code and an actionable capability error. Status never invokes sudo. Mutations call the owning service and never write hardware files directly. Aggregation is best-effort: return healthy service data alongside unavailable-service information, rather than failing the entire command because one optional component is absent.
 
 `macctl` is a D-Bus client and formatter, not a policy broker. Its `status` response identifies each service API version, component availability, monotonic snapshot age and stable transport/service error independently. A GPU application launch preference is session-scoped and belongs to the logged-in user; it must not become a privileged system D-Bus operation. Profile, GPU, power and battery mutations call only a capability-advertising owner, and expose the owner's effective result rather than claiming a requested state became active.
 
-**JSON envelope, schema version 1 (proposed):**
+**JSON envelope, schema version 1 (prototype):**
 
 ```json
 {
@@ -77,6 +77,7 @@ Macfand's current API contract is documented in [dbus-interface.md](dbus-interfa
   "components": {
     "macfand": {
       "availability": "available",
+      "daemon_version": "1.1.0b",
       "api_major": 1,
       "observed_monotonic_usec": 48213947000,
       "capabilities": ["fan.actual-rpm-freshness"],
@@ -84,6 +85,7 @@ Macfand's current API contract is documented in [dbus-interface.md](dbus-interfa
     },
     "maccontrold": {
       "availability": "unavailable",
+      "daemon_version": null,
       "api_major": null,
       "observed_monotonic_usec": null,
       "capabilities": [],
@@ -93,7 +95,7 @@ Macfand's current API contract is documented in [dbus-interface.md](dbus-interfa
 }
 ```
 
-The envelope is illustrative, not emitted by a current `macctl` binary. `generated_monotonic_usec` and each successful provider sample use `CLOCK_MONOTONIC` and are meaningful only within the current boot. For macfand, clients derive `observed_monotonic_usec` from the current monotonic time minus `GetStatus.observation_age_usec`; a `null` age means sample time is unavailable and must remain null. The UI/CLI should compute and display age at render time rather than freezing the D-Bus response age. Mark a snapshot stale when its age exceeds the provider-specific freshness limit; this limit is a client policy and must not change macfand's fail-hot cooling behavior. A provider error never fabricates a successful snapshot. Optional values are represented as `null` with an explicit validity/availability field; numeric zero is a real reading. Unknown component keys, capabilities and future additive fields are ignored. Schema major changes increment `schema_version`; each service's API major remains separately reported. Human output should show the same availability, stale age and partial-result distinctions.
+The current prototype emits the macfand component and an explicit unavailable maccontrold component; its test validates the schema with an isolated mock service and with macfand absent. `generated_monotonic_usec` and each successful provider sample use `CLOCK_MONOTONIC` and are meaningful only within the current boot. For macfand, the client derives `observed_monotonic_usec` from the current monotonic time minus `GetStatus.observation_age_usec`; a `null` age remains null. The CLI should compute and display age at render time rather than freezing the D-Bus response age. Mark a snapshot stale when its age exceeds the provider-specific freshness limit; this limit is a client policy and must not change macfand's fail-hot cooling behavior. A provider error never fabricates a successful snapshot. Optional values are represented as `null` with an explicit validity/availability field; numeric zero is a real reading. Unknown component keys, capabilities and future additive fields are ignored. Schema major changes increment `schema_version`; each service's API major remains separately reported. Human output should show the same availability, stale age and partial-result distinctions.
 
 **Exit behavior:** ordinary read-only commands return 0 when the request was parsed and its output was produced, even if an optional component is unavailable; component failures remain visible in output. Invalid syntax/arguments return 2. A mutation rejected as unsupported, unauthorized, conflicting, or hardware-unavailable returns nonzero and prints the responsible service's stable error. JSON mode preserves the same component/error data and never writes diagnostics or progress text to standard output.
 

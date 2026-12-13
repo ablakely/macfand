@@ -39,6 +39,18 @@ make WITH_DBUS=0
 
 When built with D-Bus, read-only status remains available without Polkit. The installed system-bus policy limits name ownership to root while allowing ordinary clients to call the service and receive its signals; macfand itself authorizes and validates all mutations through the installed Polkit action. Profile changes require an authorized request. macfand continues cooling if the system bus, Polkit, or a client is unavailable. A `WITH_DBUS=0` install omits both bus and Polkit policy files.
 
+## macctl status prototype
+
+`macctl` is an optional, unprivileged D-Bus client; it is not part of macfand's default build or runtime dependencies. With libsystemd development files installed, build and run its current read-only status command with:
+
+```sh
+make macctl
+./macctl status
+./macctl status --json
+```
+
+The JSON response uses schema version 1 and reports unavailable services explicitly. The current prototype queries macfand and reports maccontrold as not implemented. `make install-cli` installs the client separately; status inspection does not require sudo. Other proposed macctl commands remain future work.
+
 ## Regression tests
 
 Run the complete synthetic suite with:
@@ -47,7 +59,7 @@ Run the complete synthetic suite with:
 sh tests/run-all.sh
 ```
 
-Sanitizer builds can be requested by passing `CFLAGS` and `LDFLAGS`, for example `ASAN_OPTIONS=detect_leaks=0 CFLAGS='-g -O1 -fsanitize=address,undefined -fno-omit-frame-pointer' LDFLAGS='-fsanitize=address,undefined' sh tests/run-all.sh`. These tests use synthetic hwmon fixtures and isolated D-Bus sessions; they do not activate physical fan control.
+Sanitizer builds can be requested by passing `CFLAGS` and `LDFLAGS`, for example `ASAN_OPTIONS=detect_leaks=0 CFLAGS='-g -O1 -fsanitize=address,undefined -fno-omit-frame-pointer' LDFLAGS='-fsanitize=address,undefined' sh tests/run-all.sh`. The CLI test also uses Python 3 to validate its JSON. These tests use synthetic hwmon fixtures and isolated D-Bus sessions; they do not activate physical fan control.
 
 ### Debian / Ubuntu / Mint / Elementary OS / MX / Pop!_OS / Zorin
 

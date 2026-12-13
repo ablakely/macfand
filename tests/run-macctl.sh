@@ -1,0 +1,79 @@
+#!/bin/sh
+set -eu
+cd "$(dirname "$0")/.."
+tmp=$(mktemp -d)
+trap 'rm -rf "$tmp"' EXIT HUP INT TERM
+client_version=$(sed -n 's/^MACCTL_VERSION = //p' Makefile)
+
+cc -std=gnu99 -Wall -Wextra -Werror ${CFLAGS:-} -DMACCTL_TEST_SESSION_BUS \
+    "-DMACCTL_VERSION=\"$client_version\"" \
+    $(pkg-config --cflags libsystemd) cli/macctl.c $(pkg-config --libs libsystemd) \
+    ${LDFLAGS:-} -o "$tmp/macctl"
+cc -std=gnu99 -Wall -Wextra -Werror ${CFLAGS:-} \
+    $(pkg-config --cflags libsystemd) tests/macctl-bus.c \
+    $(pkg-config --libs libsystemd) ${LDFLAGS:-} -o "$tmp/macctl-bus"
+
+dbus-run-session -- sh -eu -c '
+    client=$1
+    mock=$2
+    temp=$3
+    expected_version=$4
+    [ "$("$client" --version)" = "macctl $expected_version" ]
+    "$mock" &
+    mock_pid=$!
+    trap "kill \$mock_pid 2>/dev/null || true; wait \$mock_pid 2>/dev/null || true" EXIT HUP INT TERM
+
+    attempt=0
+    while :; do
+        "$client" status --json > "$temp/available.json" || true
+        if grep -q "\"availability\":\"available\"" "$temp/available.json"; then break; fi
+        attempt=$((attempt + 1))
+        if [ "$attempt" -ge 50 ]; then
+            echo "macctl did not observe the private-bus mock" >&2
+            cat "$temp/available.json" >&2
+            exit 1
+        fi
+        sleep 0.02
+    done
+    "$client" info > "$temp/human.txt"
+    grep -q "macfand: available (version test-version, API 1)" "$temp/human.txt"
+    grep -q "fan.control" "$temp/human.txt"
+    python3 - "$temp/available.json" <<PY
+import json, sys
+with open(sys.argv[1], encoding="utf-8") as stream:
+    result = json.load(stream)
+component = result["components"]["macfand"]
+assert result["schema_version"] == 1
+assert component["availability"] == "available"
+assert component["daemon_version"] == "test-version"
+assert component["api_major"] == 1
+assert component["observed_monotonic_usec"] <= result["generated_monotonic_usec"]
+assert component["capabilities"] == ["fan.control", "sensor.temperature"]
+assert component["status"]["model_id"] == "MacBookProTest"
+platform = result["components"]["maccontrold"]
+assert platform["availability"] == "unavailable"
+assert platform["api_major"] is None
+assert "not implemented" in platform["error"]["message"]
+PY
+
+    "$client" --bad >/dev/null 2>&1 && exit 1 || code=$?
+    [ "${code:-0}" -eq 2 ]
+    kill "$mock_pid"
+    wait "$mock_pid" 2>/dev/null || true
+    mock_pid=
+    "$client" status --json > "$temp/unavailable.json"
+    python3 - "$temp/unavailable.json" <<PY
+import json, sys
+with open(sys.argv[1], encoding="utf-8") as stream:
+    result = json.load(stream)
+component = result["components"]["macfand"]
+assert result["schema_version"] == 1
+assert component["availability"] == "unavailable"
+assert component["api_major"] is None
+assert component["error"]["name"]
+assert component["error"]["message"]
+assert result["components"]["maccontrold"]["availability"] == "unavailable"
+PY
+' sh "$tmp/macctl" "$tmp/macctl-bus" "$tmp" "$client_version"
+
+echo 'macctl private-bus tests PASS'

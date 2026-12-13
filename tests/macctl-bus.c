@@ -1,0 +1,67 @@
+#include <stdlib.h>
+#include <systemd/sd-bus.h>
+
+#define BUS_NAME "org.maccontrol.Macfand1"
+#define OBJECT_PATH "/org/maccontrol/Macfand1"
+#define INTERFACE "org.maccontrol.Macfand1"
+
+static int get_version(sd_bus_message *call, void *userdata, sd_bus_error *error)
+{
+    (void)userdata;
+    (void)error;
+    return sd_bus_reply_method_return(call, "ss", "test-version", "1");
+}
+
+static int get_status(sd_bus_message *call, void *userdata, sd_bus_error *error)
+{
+    (void)userdata;
+    (void)error;
+    return sd_bus_reply_method_return(call, "s",
+        "{\"model_id\":\"MacBookProTest\",\"observation_age_usec\":1000}");
+}
+
+static int get_capabilities(sd_bus_message *call, void *userdata, sd_bus_error *error)
+{
+    (void)userdata;
+    (void)error;
+    sd_bus_message *reply = NULL;
+    int r = sd_bus_message_new_method_return(call, &reply);
+    if (r >= 0) r = sd_bus_message_open_container(reply, 'a', "s");
+    if (r >= 0) r = sd_bus_message_append(reply, "s", "fan.control");
+    if (r >= 0) r = sd_bus_message_append(reply, "s", "sensor.temperature");
+    if (r >= 0) r = sd_bus_message_close_container(reply);
+    if (r >= 0) r = sd_bus_send(sd_bus_message_get_bus(call), reply, NULL);
+    sd_bus_message_unref(reply);
+    return r;
+}
+
+static const sd_bus_vtable vtable[] = {
+    SD_BUS_VTABLE_START(0),
+    SD_BUS_METHOD("GetVersion", "", "ss", get_version, SD_BUS_VTABLE_UNPRIVILEGED),
+    SD_BUS_METHOD("GetStatus", "", "s", get_status, SD_BUS_VTABLE_UNPRIVILEGED),
+    SD_BUS_METHOD("GetCapabilities", "", "as", get_capabilities, SD_BUS_VTABLE_UNPRIVILEGED),
+    SD_BUS_VTABLE_END
+};
+
+int main(void)
+{
+    sd_bus *bus = NULL;
+    int r = sd_bus_open_user(&bus);
+    if (r < 0) return 1;
+    r = sd_bus_add_object_vtable(bus, NULL, OBJECT_PATH, INTERFACE, vtable, NULL);
+    if (r >= 0) r = sd_bus_request_name(bus, BUS_NAME, 0);
+    if (r < 0) {
+        sd_bus_unref(bus);
+        return 1;
+    }
+    for (;;) {
+        r = sd_bus_process(bus, NULL);
+        if (r < 0) break;
+        if (r == 0) {
+            r = sd_bus_wait(bus, UINT64_MAX);
+            if (r < 0) break;
+        }
+    }
+    sd_bus_unref(bus);
+    return r < 0 ? 1 : 0;
+}
