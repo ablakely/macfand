@@ -21,6 +21,9 @@ macctl \- read MacControl service status
 .B macctl gpu|power|battery|display|keyboard|cpu status
 [\fB--json\fR]
 .br
+.B macctl display topology
+[\fB--json\fR]
+.br
 .B macctl gpu list
 [\fB--json\fR]
 .br
@@ -57,6 +60,9 @@ query the system D-Bus APIs and report independent macfand and maccontrold avail
 and
 .B cpu status
 query the corresponding read-only maccontrold methods. They return a nonzero status if maccontrold is unavailable. Unsupported subcommands are rejected; no GPU policy or hardware mutation commands are implemented here.
+.PP
+.B macctl display topology
+queries the read-only per-session maccontrold display API on the caller's user bus. The caller's logind session ID selects the session-specific service; this command does not use the privileged system service or require root. JSON output has schema version 1 and keeps session-service availability and API major separate from the topology dictionary. A missing session identity, service, or fresh topology is reported as unavailable and returns nonzero. The bounded call does not change display settings.
 .PP
 .B macctl gpu list
 returns the discovered graphics-device inventory from maccontrold. Runtime-suspended devices remain represented by the service's observation state; the command does not wake them.

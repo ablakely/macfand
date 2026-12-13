@@ -8,7 +8,9 @@
 #include <stdlib.h>
 #include <string.h>
 #include <time.h>
+#include <unistd.h>
 #include <systemd/sd-bus.h>
+#include <systemd/sd-login.h>
 
 #define BUS_NAME "org.maccontrol.Macfand1"
 #define OBJECT_PATH "/org/maccontrol/Macfand1"
@@ -507,6 +509,132 @@ static int platform_reply_json(sd_bus_message *reply, char **json)
     }
     free(buffer);
     return r;
+}
+
+static int session_display_bus_name(char **name, char *error_message,
+                                    size_t error_message_size)
+{
+    char *session_id = NULL;
+#ifdef MACCTL_TEST_SESSION_BUS
+    const char *test_session = getenv("XDG_SESSION_ID");
+    if (test_session && *test_session) session_id = strdup(test_session);
+    else {
+        snprintf(error_message, error_message_size,
+                 "XDG_SESSION_ID is required for the session display test");
+        return -EINVAL;
+    }
+#else
+    int r = sd_pid_get_session(getpid(), &session_id);
+    if (r < 0) {
+        snprintf(error_message, error_message_size,
+                 "Unable to identify the caller's logind session");
+        return r;
+    }
+#endif
+    size_t length = session_id ? strnlen(session_id, 65U) : 0U;
+    if (!length || length > 64U) {
+        free(session_id);
+        snprintf(error_message, error_message_size,
+                 "The caller's session identifier is missing or too long");
+        return -EINVAL;
+    }
+    static const char hex[] = "0123456789abcdef";
+    static const char prefix[] =
+        "org.maccontrol.Maccontrold.Session.S_";
+    size_t prefix_size = sizeof(prefix) - 1U;
+    char *result = malloc(prefix_size + length * 2U + 1U);
+    if (!result) {
+        free(session_id);
+        snprintf(error_message, error_message_size,
+                 "Unable to allocate the session bus name");
+        return -ENOMEM;
+    }
+    memcpy(result, prefix, prefix_size);
+    for (size_t i = 0; i < length; i++) {
+        unsigned char byte = (unsigned char)session_id[i];
+        result[prefix_size + i * 2U] = hex[byte >> 4];
+        result[prefix_size + i * 2U + 1U] = hex[byte & 0x0fU];
+    }
+    result[prefix_size + length * 2U] = '\0';
+    free(session_id);
+    *name = result;
+    return 0;
+}
+
+static int report_session_display_error(bool json, const char *name,
+                                         const char *message)
+{
+    if (json) {
+        printf("{\"schema_version\":1,\"session_display\":{\"available\":false,\"error\":{\"name\":");
+        json_string(stdout, name ? name :
+                    "org.freedesktop.DBus.Error.Failed");
+        fputs(",\"message\":", stdout);
+        json_string(stdout, message ? message : "session display query failed");
+        fputs("}}}\n", stdout);
+    } else {
+        fprintf(stderr, "macctl: session display topology unavailable: %s\n",
+                message ? message : "session display query failed");
+    }
+    return 1;
+}
+
+static int display_session_topology(bool json)
+{
+    char *bus_name = NULL;
+    char error_message[ERROR_MAX] = {0};
+    int r = session_display_bus_name(&bus_name, error_message,
+                                    sizeof(error_message));
+    if (r < 0)
+        return report_session_display_error(json,
+            "org.maccontrol.Maccontrold.Session.Error.InvalidSession",
+            error_message);
+
+    sd_bus *bus = NULL;
+    sd_bus_message *call = NULL, *reply = NULL;
+    sd_bus_error error = SD_BUS_ERROR_NULL;
+    r = sd_bus_open_user(&bus);
+    if (r >= 0)
+        r = sd_bus_message_new_method_call(bus, &call, bus_name,
+            "/org/maccontrol/Maccontrold/Session",
+            "org.maccontrol.Maccontrold.Session1", "GetDisplayTopology");
+    if (r >= 0)
+        r = sd_bus_call(bus, call, CALL_TIMEOUT_USEC, &error, &reply);
+    free(bus_name);
+    sd_bus_message_unref(call);
+    if (r < 0) {
+        int result = report_session_display_error(json,
+            error.name ? error.name :
+                "org.freedesktop.DBus.Error.ServiceUnknown",
+            error.message ? error.message : strerror(-r));
+        sd_bus_error_free(&error);
+        sd_bus_message_unref(reply);
+        sd_bus_unref(bus);
+        return result;
+    }
+
+    char *topology = NULL;
+    r = platform_reply_json(reply, &topology);
+    if (r < 0) {
+        int result = report_session_display_error(json,
+            "org.maccontrol.Maccontrold.Session.Error.InvalidReply",
+            "GetDisplayTopology returned an invalid or oversized response");
+        free(topology);
+        sd_bus_error_free(&error);
+        sd_bus_message_unref(reply);
+        sd_bus_unref(bus);
+        return result;
+    }
+    if (json) {
+        printf("{\"schema_version\":1,\"session_display\":{\"available\":true,\"api_major\":1,\"topology\":%s}}\n",
+               topology);
+    } else {
+        printf("Session display topology (API 1):\n%s\n", topology);
+    }
+    free(topology);
+    sd_bus_error_free(&error);
+    sd_bus_message_unref(reply);
+    sd_bus_unref(bus);
+    return ferror(stdout) ? 1 : 0;
 }
 
 static void platform_error_json(FILE *out, const sd_bus_error *error,
@@ -1612,6 +1740,7 @@ static void usage(FILE *out)
           "       macctl info [--json]\n"
           "       macctl sensors [--json]\n"
           "       macctl gpu|power|battery|display|keyboard|cpu [--json]\n"
+          "       macctl display topology [--json]\n"
           "       macctl gpu list [--json]\n"
           "       macctl power profiles [--json]\n"
           "       macctl power profile NAME\n"
@@ -1646,6 +1775,14 @@ int main(int argc, char **argv)
             return 2;
         }
         return macctl_set_power_profile(argv[3]);
+    }
+    if (argc >= 3 && !strcmp(argv[1], "display") &&
+        !strcmp(argv[2], "topology")) {
+        if (argc == 3) return display_session_topology(false);
+        if (argc == 4 && !strcmp(argv[3], "--json"))
+            return display_session_topology(true);
+        usage(stderr);
+        return 2;
     }
     if (argc >= 2 && (!strcmp(argv[1], "gpu") || !strcmp(argv[1], "power") ||
         !strcmp(argv[1], "battery") || !strcmp(argv[1], "display") ||

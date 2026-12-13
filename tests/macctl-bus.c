@@ -1,6 +1,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <errno.h>
+#include <stdio.h>
 #include <math.h>
 #include <stdint.h>
 #include <systemd/sd-bus.h>
@@ -11,11 +12,77 @@
 #define PLATFORM_BUS_NAME "org.maccontrol.Maccontrold1"
 #define PLATFORM_OBJECT_PATH "/org/maccontrol/Maccontrold1"
 #define PLATFORM_INTERFACE "org.maccontrol.Maccontrold1"
+#define SESSION_OBJECT_PATH "/org/maccontrol/Maccontrold/Session"
+#define SESSION_INTERFACE "org.maccontrol.Maccontrold.Session1"
 #define PROFILE_BUS_NAME "org.freedesktop.UPower.PowerProfiles"
 #define PROFILE_OBJECT_PATH "/org/freedesktop/UPower/PowerProfiles"
 #define PROFILE_INTERFACE "org.freedesktop.UPower.PowerProfiles"
 
 static char active_power_profile[32] = "balanced";
+
+static int get_session_display_topology(sd_bus_message *call, void *userdata,
+                                        sd_bus_error *error)
+{
+    (void)userdata;
+    (void)error;
+    sd_bus_message *reply = NULL;
+    int r = sd_bus_message_new_method_return(call, &reply);
+    unsigned step = 0;
+#define MOCK_STEP(expr) do { if (r >= 0) r = (expr); if (r < 0) goto failed; step++; } while (0)
+    MOCK_STEP(sd_bus_message_open_container(reply, 'a', "{sv}"));
+    MOCK_STEP(sd_bus_message_open_container(reply, 'e', "sv"));
+    MOCK_STEP(sd_bus_message_append(reply, "s", "outputs"));
+    MOCK_STEP(sd_bus_message_open_container(reply, 'v', "as"));
+    MOCK_STEP(sd_bus_message_open_container(reply, 'a', "s"));
+    MOCK_STEP(sd_bus_message_append(reply, "s", "eDP-1"));
+    MOCK_STEP(sd_bus_message_append(reply, "s", "HDMI-1"));
+    MOCK_STEP(sd_bus_message_close_container(reply));
+    MOCK_STEP(sd_bus_message_close_container(reply));
+    MOCK_STEP(sd_bus_message_close_container(reply));
+    MOCK_STEP(sd_bus_message_open_container(reply, 'e', "sv"));
+    MOCK_STEP(sd_bus_message_append(reply, "s", "gtk-window-scaling-factor"));
+    MOCK_STEP(sd_bus_message_open_container(reply, 'v', "u"));
+    MOCK_STEP(sd_bus_message_append(reply, "u", 2U));
+    MOCK_STEP(sd_bus_message_close_container(reply));
+    MOCK_STEP(sd_bus_message_close_container(reply));
+    MOCK_STEP(sd_bus_message_close_container(reply));
+    MOCK_STEP(sd_bus_send(sd_bus_message_get_bus(call), reply, NULL));
+    sd_bus_message_unref(reply);
+#undef MOCK_STEP
+    /* The reply was sent explicitly; tell sd-bus not to synthesize an error. */
+    return 1;
+failed:
+    fprintf(stderr, "session display mock failed at step %u: %s\n", step,
+            strerror(-r));
+    sd_bus_message_unref(reply);
+    return r;
+}
+
+static const sd_bus_vtable session_display_vtable[] = {
+    SD_BUS_VTABLE_START(0),
+    SD_BUS_METHOD("GetDisplayTopology", "", "a{sv}",
+                  get_session_display_topology, SD_BUS_VTABLE_UNPRIVILEGED),
+    SD_BUS_VTABLE_END
+};
+
+static int session_display_bus_name(char *buffer, size_t buffer_size)
+{
+    const char *session = getenv("XDG_SESSION_ID");
+    static const char hex[] = "0123456789abcdef";
+    static const char prefix[] = "org.maccontrol.Maccontrold.Session.S_";
+    size_t length = session ? strnlen(session, 65U) : 0U;
+    size_t prefix_size = sizeof(prefix) - 1U;
+    if (!length || length > 64U || buffer_size < prefix_size + length * 2U + 1U)
+        return -1;
+    memcpy(buffer, prefix, prefix_size);
+    for (size_t i = 0; i < length; i++) {
+        unsigned char byte = (unsigned char)session[i];
+        buffer[prefix_size + i * 2U] = hex[byte >> 4];
+        buffer[prefix_size + i * 2U + 1U] = hex[byte & 0x0fU];
+    }
+    buffer[prefix_size + length * 2U] = '\0';
+    return 0;
+}
 
 static int get_power_active(sd_bus *bus, const char *path,
                             const char *interface, const char *property,
@@ -409,6 +476,15 @@ int main(void)
                                      PLATFORM_INTERFACE, platform_vtable, NULL);
     if (r >= 0 && getenv("MACCTL_MOCK_MACCONTROLD"))
         r = sd_bus_request_name(bus, PLATFORM_BUS_NAME, 0);
+    if (r >= 0 && getenv("MACCTL_MOCK_SESSION_DISPLAY")) {
+        char name[256];
+        if (session_display_bus_name(name, sizeof(name)) < 0)
+            r = -EINVAL;
+        else
+            r = sd_bus_add_object_vtable(bus, NULL, SESSION_OBJECT_PATH,
+                SESSION_INTERFACE, session_display_vtable, NULL);
+        if (r >= 0) r = sd_bus_request_name(bus, name, 0);
+    }
     if (r >= 0 && getenv("MACCTL_MOCK_POWER_PROFILES")) {
         const char *name = PROFILE_BUS_NAME;
         const char *path = PROFILE_OBJECT_PATH;

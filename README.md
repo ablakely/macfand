@@ -52,6 +52,7 @@ make macctl
 ./macctl power profile balanced
 ./macctl battery status
 ./macctl display status
+./macctl display topology --json
 ./macctl keyboard status
 ./macctl cpu status
 ./macctl diagnostics
@@ -63,7 +64,7 @@ make macctl
 ./macctl fan reload
 ```
 
-The JSON responses use schema version 1 and represent unavailable sensors and fan RPM observations as `null` with separate validity fields. `status` and `info` combine macfand with read-only calls to maccontrold API 1 when it is available. The `gpu`, `power`, `battery`, `display`, `keyboard`, and `cpu` namespaces query only their corresponding maccontrold status methods; unavailable service or unsupported subcommands return a nonzero result. maccontrold capabilities and typed observations are passed through as JSON. `make install-cli` installs the client separately; read-only status inspection does not require sudo. Fan profile selection and reload requests go through macfand, which authorizes and validates them. Power profile selection uses the active power-profiles-daemon provider's standard `Properties.Set` API as the logged-in caller, checks advertised values, and confirms the resulting active profile; provider authorization applies. The client does not write hardware controls directly. Reload output confirms only that macfand accepted and queued the request. The `overview` namespace remains an explicit not-implemented error while MacOverview has no CLI integration.
+The JSON responses use schema version 1 and represent unavailable sensors and fan RPM observations as `null` with separate validity fields. `status` and `info` combine macfand with read-only calls to maccontrold API 1 when it is available. The `gpu`, `power`, `battery`, `display status`, `keyboard`, and `cpu` namespaces query only their corresponding maccontrold status methods; `display topology` separately queries the read-only per-session maccontrold API on the caller's user bus, routed by the caller's logind session ID. Unavailable service or unsupported subcommands return a nonzero result. maccontrold capabilities and typed observations are passed through as JSON. `make install-cli` installs the client separately; read-only status inspection does not require sudo. Fan profile selection and reload requests go through macfand, which authorizes and validates them. Power profile selection uses the active power-profiles-daemon provider's standard `Properties.Set` API as the logged-in caller, checks advertised values, and confirms the resulting active profile; provider authorization applies. The client does not write hardware controls directly. Reload output confirms only that macfand accepted and queued the request. The `overview` namespace remains an explicit not-implemented error while MacOverview has no CLI integration.
 
 ## Regression tests
 

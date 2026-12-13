@@ -19,7 +19,7 @@ dbus-run-session -- sh -eu -c '
     temp=$3
     expected_version=$4
     [ "$("$client" --version)" = "macctl $expected_version" ]
-    "$mock" &
+    XDG_SESSION_ID=macctl-test MACCTL_MOCK_SESSION_DISPLAY=1 "$mock" &
     mock_pid=$!
     trap "kill \$mock_pid 2>/dev/null || true; wait \$mock_pid 2>/dev/null || true" EXIT HUP INT TERM
 
@@ -65,8 +65,57 @@ PY
         fi
         sleep 0.02
     done
+    XDG_SESSION_ID=macctl-test "$client" display topology --json > "$temp/display-topology.json"
+    python3 - "$temp/display-topology.json" <<PY
+import json, sys
+with open(sys.argv[1], encoding="utf-8") as stream:
+    result = json.load(stream)
+assert result["schema_version"] == 1
+session = result["session_display"]
+assert session["available"] is True
+assert session["api_major"] == 1
+assert session["topology"]["outputs"] == ["eDP-1", "HDMI-1"]
+assert session["topology"]["gtk-window-scaling-factor"] == 2
+PY
+    XDG_SESSION_ID=macctl-test "$client" display topology > "$temp/display-topology.txt"
+    grep -q "Session display topology (API 1):" "$temp/display-topology.txt"
+    if XDG_SESSION_ID=$(printf '%066d' 1) "$client" display topology --json > "$temp/display-long-session.json"; then
+        echo "display topology unexpectedly accepted an overlong session ID" >&2
+        exit 1
+    fi
+    python3 - "$temp/display-long-session.json" <<PY
+import json, sys
+with open(sys.argv[1], encoding="utf-8") as stream:
+    result = json.load(stream)
+assert result["session_display"]["available"] is False
+assert result["session_display"]["error"]["name"].endswith("InvalidSession")
+PY
+    if env -u XDG_SESSION_ID "$client" display topology --json > "$temp/display-no-session.json"; then
+        echo "display topology unexpectedly succeeded without a session ID" >&2
+        exit 1
+    fi
+    python3 - "$temp/display-no-session.json" <<PY
+import json, sys
+with open(sys.argv[1], encoding="utf-8") as stream:
+    result = json.load(stream)
+assert result["session_display"]["available"] is False
+assert result["session_display"]["error"]["name"].endswith("InvalidSession")
+PY
     kill "$mock_pid"
     wait "$mock_pid" 2>/dev/null || true
+    if XDG_SESSION_ID=macctl-test "$client" display topology --json > "$temp/display-unavailable.json"; then
+        echo "display topology unexpectedly succeeded without the session service" >&2
+        exit 1
+    fi
+    python3 - "$temp/display-unavailable.json" <<PY
+import json, sys
+with open(sys.argv[1], encoding="utf-8") as stream:
+    result = json.load(stream)
+session = result["session_display"]
+assert session["available"] is False
+assert session["error"]["name"]
+assert session["error"]["message"]
+PY
     MACCTL_AGE_IN_STRING=1 "$mock" &
     mock_pid=$!
     attempt=0
