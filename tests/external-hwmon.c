@@ -195,6 +195,19 @@ int main(void)
     assert(unlink(battery_temp) == 0);
     read_sensors(&smc, cfg);
     assert(!battery->valid && isnan(battery->value));
+    char retired_supply[PATH_MAX], replacement_supply[PATH_MAX];
+    snprintf(retired_supply, sizeof(retired_supply), "%s/retired-BAT0", POWERSUPPLY_DIR);
+    snprintf(replacement_supply, sizeof(replacement_supply), "%s/BAT0", POWERSUPPLY_DIR);
+    assert(rename(battery->hwmon_path, retired_supply) == 0);
+    assert(mkdir(replacement_supply, 0700) == 0);
+    join_path(battery_temp, sizeof(battery_temp), replacement_supply, "type");
+    put(battery_temp, "Battery\n");
+    join_path(battery_temp, sizeof(battery_temp), replacement_supply, "temp");
+    put(battery_temp, "275\n");
+    join_path(battery_temp, sizeof(battery_temp), retired_supply, "temp");
+    put(battery_temp, "880\n");
+    read_sensors(&smc, cfg);
+    assert(battery->valid && battery->value == 27.5f && !strcmp(battery->hwmon_path, replacement_supply));
 
     free(smc.fans);
     free(smc.sensors);
