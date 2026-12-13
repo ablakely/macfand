@@ -47,6 +47,7 @@ When built with D-Bus, read-only status remains available without Polkit. The in
 make macctl
 ./macctl status
 ./macctl status --json
+./macctl diagnostics
 ./macctl sensors
 ./macctl sensors --json
 ./macctl fan status

@@ -59,6 +59,13 @@ struct fan_reading {
     uint64_t rpm_age_usec;
 };
 
+struct thermal_sample {
+    uint64_t monotonic_usec;
+    double maximum_celsius;
+    bool valid;
+    bool emergency;
+};
+
 static int json_string(FILE *out, const char *value)
 {
     static const char hex[] = "0123456789abcdef";
@@ -625,6 +632,131 @@ static int print_profiles(char profiles[PROFILE_COUNT_MAX][CAPABILITY_MAX],
     return ferror(stdout) ? 1 : 0;
 }
 
+static int collect_history(struct thermal_sample *samples, size_t *count,
+                           char *error_name, size_t error_name_size,
+                           char *error_message, size_t error_message_size)
+{
+    sd_bus *bus = NULL;
+    sd_bus_error error = SD_BUS_ERROR_NULL;
+    sd_bus_message *reply = NULL;
+    int r = open_system_bus(&bus);
+    if (r < 0) {
+        set_error(error_name, error_name_size, error_message, error_message_size,
+                  "org.freedesktop.DBus.Error.NoServer", strerror(-r));
+        return 0;
+    }
+    r = call_method(bus, "GetHistory", &reply, &error);
+    if (r < 0) {
+        set_error(error_name, error_name_size, error_message, error_message_size,
+                  error.name ? error.name : "org.freedesktop.DBus.Error.Failed",
+                  error.message ? error.message : "GetHistory failed");
+        goto done;
+    }
+    r = sd_bus_message_enter_container(reply, 'a', "(tdbb)");
+    if (r <= 0) {
+        set_error(error_name, error_name_size, error_message, error_message_size,
+                  "org.maccontrol.Macfand1.Error.InvalidReply",
+                  "GetHistory returned an invalid response");
+        goto done;
+    }
+    while ((r = sd_bus_message_enter_container(reply, 'r', "tdbb")) > 0) {
+        uint64_t timestamp;
+        double temperature;
+        int valid, emergency;
+        r = sd_bus_message_read(reply, "tdbb", &timestamp, &temperature,
+                                &valid, &emergency);
+        if (r <= 0 || *count >= 60 || (valid != 0 && valid != 1) ||
+            (emergency != 0 && emergency != 1)) {
+            set_error(error_name, error_name_size, error_message, error_message_size,
+                      "org.maccontrol.Macfand1.Error.InvalidReply",
+                      "GetHistory response exceeds client limits or is malformed");
+            *count = 0;
+            goto done;
+        }
+        samples[*count] = (struct thermal_sample){
+            .monotonic_usec = timestamp,
+            .maximum_celsius = temperature,
+            .valid = valid,
+            .emergency = emergency,
+        };
+        (*count)++;
+        r = sd_bus_message_exit_container(reply);
+        if (r < 0) goto invalid;
+    }
+    if (r < 0 || sd_bus_message_exit_container(reply) < 0) goto invalid;
+    goto done;
+invalid:
+    set_error(error_name, error_name_size, error_message, error_message_size,
+              "org.maccontrol.Macfand1.Error.InvalidReply",
+              "GetHistory response could not be decoded");
+    *count = 0;
+done:
+    sd_bus_message_unref(reply);
+    sd_bus_error_free(&error);
+    sd_bus_unref(bus);
+    return 0;
+}
+
+static int print_diagnostics(const struct component_status *status,
+                             const struct thermal_sample *samples, size_t count,
+                             const char *history_error_name,
+                             const char *history_error_message, bool json)
+{
+    if (!status->available) {
+        if (json) {
+            fputs("{\"schema_version\":1,\"macfand\":null,\"error\":{\"name\":", stdout);
+            json_string(stdout, status->error_name);
+            fputs(",\"message\":", stdout);
+            json_string(stdout, status->error_message);
+            fputs("}}\n", stdout);
+        } else printf("macfand diagnostics unavailable: %s: %s\n",
+                      status->error_name, status->error_message);
+        return ferror(stdout) ? 1 : 0;
+    }
+    if (json) {
+        fputs("{\"schema_version\":1,\"macfand\":{\"status\":", stdout);
+        fputs(status->status, stdout);
+        if (history_error_name[0]) {
+            fputs(",\"history\":null,\"history_error\":{\"name\":", stdout);
+            json_string(stdout, history_error_name);
+            fputs(",\"message\":", stdout);
+            json_string(stdout, history_error_message);
+            fputs("}}}\n", stdout);
+            return ferror(stdout) ? 1 : 0;
+        }
+        fputs(",\"history\":[", stdout);
+        for (size_t i = 0; i < count; i++) {
+            if (i) putchar(',');
+            printf("{\"monotonic_usec\":%" PRIu64 ",\"maximum_celsius\":",
+                   samples[i].monotonic_usec);
+            if (samples[i].valid && isfinite(samples[i].maximum_celsius))
+                printf("%.3f", samples[i].maximum_celsius);
+            else fputs("null", stdout);
+            printf(",\"valid\":%s,\"emergency\":%s}",
+                   samples[i].valid ? "true" : "false",
+                   samples[i].emergency ? "true" : "false");
+        }
+        fputs("]}}\n", stdout);
+    } else {
+        printf("macfand version %s (API %s)\nStatus: %s\n",
+               status->daemon_version, status->api_version, status->status);
+        if (history_error_name[0]) {
+            printf("Thermal history unavailable: %s: %s\n",
+                   history_error_name, history_error_message);
+        } else {
+            printf("Thermal history samples: %zu\n", count);
+            for (size_t i = 0; i < count; i++) {
+                printf("  monotonic %" PRIu64 ": ", samples[i].monotonic_usec);
+                if (samples[i].valid && isfinite(samples[i].maximum_celsius))
+                    printf("%.1f C", samples[i].maximum_celsius);
+                else printf("unavailable");
+                printf("%s\n", samples[i].emergency ? " (emergency)" : "");
+            }
+        }
+    }
+    return ferror(stdout) ? 1 : 0;
+}
+
 static int select_profile(const char *profile)
 {
     char profiles[PROFILE_COUNT_MAX][CAPABILITY_MAX] = {{0}};
@@ -746,6 +878,7 @@ static void usage(FILE *out)
           "       macctl fan status [--json]\n"
           "       macctl fan profiles [--json]\n"
           "       macctl fan profile NAME\n"
+          "       macctl diagnostics [--json]\n"
           "       macctl --help\n"
           "       macctl --version\n", out);
 }
@@ -756,6 +889,7 @@ int main(int argc, char **argv)
     bool sensors_command = false;
     bool fans_command = false;
     bool profiles_command = false;
+    bool diagnostics_command = false;
     if (argc == 2 && !strcmp(argv[1], "--help")) {
         usage(stdout);
         return 0;
@@ -783,7 +917,7 @@ int main(int argc, char **argv)
         json = argc == 4;
     } else if ((argc < 2 || argc > 3) ||
                (strcmp(argv[1], "status") && strcmp(argv[1], "info") &&
-                strcmp(argv[1], "sensors")) ||
+                strcmp(argv[1], "sensors") && strcmp(argv[1], "diagnostics")) ||
                (argc == 3 && strcmp(argv[2], "--json"))) {
         usage(stderr);
         return 2;
@@ -791,6 +925,7 @@ int main(int argc, char **argv)
         json = argc == 3;
     }
     sensors_command = !strcmp(argv[1], "sensors");
+    diagnostics_command = !strcmp(argv[1], "diagnostics");
 
     if (sensors_command) {
         struct sensor_reading sensors[SENSOR_COUNT_MAX] = {0};
@@ -818,6 +953,19 @@ int main(int argc, char **argv)
         collect_profiles(profiles, &count, error_name, sizeof(error_name),
                          error_message, sizeof(error_message));
         return print_profiles(profiles, count, error_name, error_message, json);
+    }
+    if (diagnostics_command) {
+        struct component_status status = {0};
+        struct thermal_sample samples[60] = {0};
+        size_t count = 0;
+        char error_name[ERROR_MAX] = {0};
+        char error_message[ERROR_MAX] = {0};
+        collect_status(&status);
+        if (status.available)
+            collect_history(samples, &count, error_name, sizeof(error_name),
+                            error_message, sizeof(error_message));
+        return print_diagnostics(&status, samples, count, error_name,
+                                 error_message, json);
     }
 
     struct component_status status = {0};

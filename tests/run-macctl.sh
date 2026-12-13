@@ -38,6 +38,24 @@ dbus-run-session -- sh -eu -c '
     "$client" info > "$temp/human.txt"
     grep -q "macfand: available (version test-version, API 1)" "$temp/human.txt"
     grep -q "fan.control" "$temp/human.txt"
+    "$client" diagnostics > "$temp/diagnostics.txt"
+    grep -q "Thermal history samples: 2" "$temp/diagnostics.txt"
+    grep -q "monotonic 123456: 61.2 C" "$temp/diagnostics.txt"
+    grep -q "monotonic 124456: unavailable (emergency)" "$temp/diagnostics.txt"
+    "$client" diagnostics --json > "$temp/diagnostics.json"
+    python3 - "$temp/diagnostics.json" <<PY
+import json, sys
+with open(sys.argv[1], encoding="utf-8") as stream:
+    result = json.load(stream)
+assert result["schema_version"] == 1
+assert result["macfand"]["status"]["model_id"] == "MacBookProTest"
+assert result["macfand"]["history"] == [
+    {"monotonic_usec": 123456, "maximum_celsius": 61.25,
+     "valid": True, "emergency": False},
+    {"monotonic_usec": 124456, "maximum_celsius": None,
+     "valid": False, "emergency": True}
+]
+PY
     "$client" sensors > "$temp/sensors.txt"
     grep -q "TC0P (channel 1): 55.5 C" "$temp/sensors.txt"
     grep -q "power_supply:BAT0:temp (channel 0): unavailable (age unavailable)" "$temp/sensors.txt"
