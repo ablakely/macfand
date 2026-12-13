@@ -93,7 +93,7 @@ int main(int argc, char **argv)
 {
     assert(argc == 3);
     int modern = strcmp(argv[2], "legacy") != 0;
-    int expected_auto_mode = !strcmp(argv[2], "modern5") ? 5 : modern ? 2 : 0;
+    int expected_auto_mode = modern ? 2 : 0;
     struct applesmc smc = {0};
     struct modelProfile profile = {0};
     struct mfdconfig defaults = {0}, cfg = {0};
@@ -107,6 +107,12 @@ int main(int argc, char **argv)
     profile.fanctrl[0].sensor_cnt = 2;
     strcpy(profile.fanctrl[0].sensors[0], "TCXC");
     strcpy(profile.fanctrl[0].sensors[1], "TG0D");
+    if (!strcmp(argv[2], "modern5")) {
+        assert(find_applesmc(&smc) < 0); /* applesmc rejects modes beyond 1/2 */
+        assert(smc.fan_cnt == 0 && smc.fans == NULL);
+        puts("PASS (reject nonstandard applesmc automatic mode)");
+        return 0;
+    }
     assert(find_applesmc(&smc) == 0);
     assert(smc.fan_cnt == 1);
     assert(smc.fans[0].auto_mode == expected_auto_mode);
