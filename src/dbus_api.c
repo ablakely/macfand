@@ -15,6 +15,9 @@
 #define OBJECT_PATH "/org/maccontrol/Macfand1"
 #define INTERFACE "org.maccontrol.Macfand1"
 #define POLKIT_ACTION "org.maccontrol.macfand.manage"
+#ifndef MACFAND_VERSION
+#define MACFAND_VERSION "unknown"
+#endif
 #define PROFILE_COUNT 6
 #define MAX_PENDING_PROFILE_REQUESTS 8
 #define MAX_PENDING_PROFILE_REQUESTS_PER_SENDER 4
@@ -128,7 +131,7 @@ void macfand_bus_publish_state(sd_bus *bus, const struct applesmc *smc)
 static int method_version(sd_bus_message *m, void *userdata, sd_bus_error *ret_error)
 {
     (void)userdata; (void)ret_error;
-    return sd_bus_reply_method_return(m, "ss", "1.1.0b", "1");
+    return sd_bus_reply_method_return(m, "ss", MACFAND_VERSION, "1");
 }
 
 static int method_status(sd_bus_message *m, void *userdata, sd_bus_error *ret_error)

@@ -12,6 +12,7 @@ MANPREFIX = $(PREFIX)/share/man
 CC = gcc
 CFLAGS ?= -g3 -std=gnu99 -Wall -Wextra
 CPPFLAGS += -Iinclude
+CPPFLAGS += -DMACFAND_VERSION=\"$(VERSION)\"
 LDLIBS += -lconfig -lm
 WITH_DBUS ?= 1
 ifeq ($(WITH_DBUS),1)

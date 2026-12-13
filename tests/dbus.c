@@ -17,6 +17,10 @@
 #include "dbus_api.h"
 #include "util.h"
 
+#ifndef MACFAND_VERSION
+#define MACFAND_VERSION "unknown"
+#endif
+
 static sd_bus *server_bus;
 static _Atomic int server_done;
 static _Atomic int polkit_authorized = 1;
@@ -272,7 +276,7 @@ int main(void)
         "org.maccontrol.Macfand1", "GetVersion", NULL, &reply, "") >= 0);
     const char *daemon, *api;
     assert(sd_bus_message_read(reply, "ss", &daemon, &api) > 0);
-    assert(daemon[0] && !strcmp(api, "1"));
+    assert(!strcmp(daemon, MACFAND_VERSION) && !strcmp(api, "1"));
     sd_bus_message_unref(reply); reply = NULL;
     assert(sd_bus_call_method(client, "org.maccontrol.Macfand1", "/org/maccontrol/Macfand1",
         "org.maccontrol.Macfand1", "GetStatus", NULL, &reply, "") >= 0);
