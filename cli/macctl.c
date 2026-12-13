@@ -66,6 +66,12 @@ struct thermal_sample {
     bool emergency;
 };
 
+struct json_cursor {
+    const unsigned char *current;
+    const unsigned char *end;
+    unsigned int depth;
+};
+
 static int json_string(FILE *out, const char *value)
 {
     static const char hex[] = "0123456789abcdef";
@@ -86,6 +92,148 @@ static int json_string(FILE *out, const char *value)
         }
     }
     return fputc('"', out) == EOF ? -1 : 0;
+}
+
+static void json_skip_space(struct json_cursor *cursor)
+{
+    while (cursor->current < cursor->end &&
+           (*cursor->current == ' ' || *cursor->current == '\t' ||
+            *cursor->current == '\r' || *cursor->current == '\n'))
+        cursor->current++;
+}
+
+static bool json_parse_value(struct json_cursor *cursor);
+
+static bool json_parse_string(struct json_cursor *cursor)
+{
+    if (cursor->current == cursor->end || *cursor->current++ != '"') return false;
+    while (cursor->current < cursor->end) {
+        unsigned char ch = *cursor->current++;
+        if (ch == '"') return true;
+        if (ch < 0x20) return false;
+        if (ch != '\\') continue;
+        if (cursor->current == cursor->end) return false;
+        ch = *cursor->current++;
+        if (ch == '"' || ch == '\\' || ch == '/' || ch == 'b' ||
+            ch == 'f' || ch == 'n' || ch == 'r' || ch == 't') continue;
+        if (ch != 'u' || cursor->end - cursor->current < 4) return false;
+        for (int i = 0; i < 4; i++) {
+            ch = *cursor->current++;
+            if (!((ch >= '0' && ch <= '9') || (ch >= 'a' && ch <= 'f') ||
+                  (ch >= 'A' && ch <= 'F'))) return false;
+        }
+    }
+    return false;
+}
+
+static bool json_parse_number(struct json_cursor *cursor)
+{
+    const unsigned char *start = cursor->current;
+    if (cursor->current < cursor->end && *cursor->current == '-') cursor->current++;
+    if (cursor->current == cursor->end) return false;
+    if (*cursor->current == '0') {
+        cursor->current++;
+        if (cursor->current < cursor->end &&
+            *cursor->current >= '0' && *cursor->current <= '9') return false;
+    } else {
+        if (*cursor->current < '1' || *cursor->current > '9') return false;
+        while (cursor->current < cursor->end &&
+               *cursor->current >= '0' && *cursor->current <= '9')
+            cursor->current++;
+    }
+    if (cursor->current < cursor->end && *cursor->current == '.') {
+        cursor->current++;
+        if (cursor->current == cursor->end ||
+            *cursor->current < '0' || *cursor->current > '9') return false;
+        while (cursor->current < cursor->end &&
+               *cursor->current >= '0' && *cursor->current <= '9')
+            cursor->current++;
+    }
+    if (cursor->current < cursor->end &&
+        (*cursor->current == 'e' || *cursor->current == 'E')) {
+        cursor->current++;
+        if (cursor->current < cursor->end &&
+            (*cursor->current == '+' || *cursor->current == '-'))
+            cursor->current++;
+        if (cursor->current == cursor->end ||
+            *cursor->current < '0' || *cursor->current > '9') return false;
+        while (cursor->current < cursor->end &&
+               *cursor->current >= '0' && *cursor->current <= '9')
+            cursor->current++;
+    }
+    return cursor->current > start;
+}
+
+static bool json_parse_container(struct json_cursor *cursor, unsigned char close,
+                                 bool object)
+{
+    if (++cursor->depth > 32) return false;
+    cursor->current++;
+    json_skip_space(cursor);
+    if (cursor->current < cursor->end && *cursor->current == close) {
+        cursor->current++;
+        cursor->depth--;
+        return true;
+    }
+    for (;;) {
+        if (object) {
+            if (!json_parse_string(cursor)) return false;
+            json_skip_space(cursor);
+            if (cursor->current == cursor->end || *cursor->current++ != ':')
+                return false;
+            json_skip_space(cursor);
+        }
+        if (!json_parse_value(cursor)) return false;
+        json_skip_space(cursor);
+        if (cursor->current == cursor->end) return false;
+        if (*cursor->current == close) {
+            cursor->current++;
+            cursor->depth--;
+            return true;
+        }
+        if (*cursor->current++ != ',') return false;
+        json_skip_space(cursor);
+    }
+}
+
+static bool json_parse_value(struct json_cursor *cursor)
+{
+    json_skip_space(cursor);
+    if (cursor->current == cursor->end) return false;
+    switch (*cursor->current) {
+    case '"': return json_parse_string(cursor);
+    case '{': return json_parse_container(cursor, '}', true);
+    case '[': return json_parse_container(cursor, ']', false);
+    case 't':
+        if (cursor->end - cursor->current < 4 ||
+            memcmp(cursor->current, "true", 4)) return false;
+        cursor->current += 4;
+        return true;
+    case 'f':
+        if (cursor->end - cursor->current < 5 ||
+            memcmp(cursor->current, "false", 5)) return false;
+        cursor->current += 5;
+        return true;
+    case 'n':
+        if (cursor->end - cursor->current < 4 ||
+            memcmp(cursor->current, "null", 4)) return false;
+        cursor->current += 4;
+        return true;
+    default: return json_parse_number(cursor);
+    }
+}
+
+static bool json_object_valid(const char *json)
+{
+    struct json_cursor cursor = {
+        .current = (const unsigned char *)json,
+        .end = (const unsigned char *)json + strlen(json),
+    };
+    json_skip_space(&cursor);
+    if (cursor.current == cursor.end || *cursor.current != '{' ||
+        !json_parse_value(&cursor)) return false;
+    json_skip_space(&cursor);
+    return cursor.current == cursor.end;
 }
 
 static void copy_error(struct component_status *status, const sd_bus_error *error,
@@ -228,7 +376,7 @@ static int collect_status(struct component_status *status)
     const char *json = NULL;
     r = sd_bus_message_read(reply, "s", &json);
     if (r <= 0 || !json || strlen(json) >= sizeof(status->status) ||
-        json[0] != '{' || json[strlen(json) - 1] != '}') {
+        !json_object_valid(json)) {
         copy_error(status, NULL, "org.maccontrol.Macfand1.Error.InvalidReply",
                    "GetStatus returned an invalid response");
         goto unavailable;

@@ -20,6 +20,8 @@ static int get_status(sd_bus_message *call, void *userdata, sd_bus_error *error)
 {
     (void)userdata;
     (void)error;
+    if (getenv("MACCTL_MALFORMED_STATUS"))
+        return sd_bus_reply_method_return(call, "s", "{\"model_id\":}");
     return sd_bus_reply_method_return(call, "s",
         "{\"model_id\":\"MacBookProTest\",\"observation_age_usec\":1000}");
 }
