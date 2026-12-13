@@ -20,6 +20,14 @@ Providers must declare whether reads can wake or resume hardware. The current CP
 
 External CPU/GPU hwmon and Linux power-supply temperature paths are implemented and synthetically tested for independent fan groups, renumbering/replacement, ambiguity, malformed/missing input, runtime-suspended GPU no-read behavior, and power-supply unit conversion. The power-supply `temp` attribute follows the kernel ABI unit of tenths of a degree Celsius. This does not validate `macsmc_hwmon`, T2 behavior, battery sensor meaning, SMC key meaning, or any model's hardware limits. Physical sensor identity and thermal behavior still require per-model qualification.
 
+## Future `macsmc_hwmon` fan backend boundary
+
+The current control backend requires applesmc and does not support `macsmc_hwmon` fans or claim T2/MacPro7,1 support. PR #20 reports that driver-specific fan targets use `fanN_target`, that a valid nonzero target enters manual control, and that target zero returns control to the SMC; it also reports an opt-in `fan_control=1` module parameter. Treat these as PR-reported semantics until checked against the exact upstream driver version and hardware. They differ from applesmc's separate `pwmN_enable` mode attribute and must not be routed through the existing legacy/modern applesmc mode handling.
+
+A future adapter must first identify `macsmc_hwmon` from the actual hwmon name and expose only attributes present on that device. Before ownership, it must require the control opt-in to already be active, validate every fan's actual min/max and current state, and confirm a real target write/readback contract. It must never enable the module option, infer limits, or treat a successful write as proof of actual fan RPM. Ownership and restore should use device identity and target-zero only if authoritative driver source confirms that zero safely returns that specific fan to firmware. Partial acquisition/write rollback must attempt only still-owned fans and retain faults when identity changes. No other backend may use target zero as a generic restore operation.
+
+The implementation gate is authoritative upstream source for the target kernel, a synthetic fixture covering bounds, opt-in-disabled rejection, partial writes, ownership changes and restore semantics, then a separate model-specific physical procedure and explicit authorization. The author-reported MacPro7,1 tests in [PR #20](https://github.com/ablakely/macfand/pull/20) are useful investigation evidence, not independent qualification of this host or other T2 systems. Do not add a selectable `macsmc_hwmon` backend until those gates are met.
+
 ## Service ownership and client contracts
 
 | Operation | Owner | Client path | Failure representation |
