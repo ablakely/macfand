@@ -360,6 +360,30 @@ int main(int argc, char **argv)
     calc_fan(&smc, cfg);
     assert(smc.fans[0].speed == 6000);
     assert(smc.emergency);
+    cfg.temp_hysteresis = 3;
+    put(argv[1], "temp1_input", "84000\n");
+    put(argv[1], "temp3_input", "84000\n");
+    read_sensors(&smc, cfg);
+    calc_fan(&smc, cfg);
+    assert(smc.emergency && smc.fans[0].speed == 6000); /* emergency latch resists threshold chatter */
+    put(argv[1], "temp1_input", "81000\n");
+    put(argv[1], "temp3_input", "81000\n");
+    read_sensors(&smc, cfg);
+    calc_fan(&smc, cfg);
+    assert(!smc.emergency); /* valid observations below the hysteresis release clear the latch */
+    put(argv[1], "temp3_input", "-127000\n");
+    read_sensors(&smc, cfg);
+    calc_fan(&smc, cfg);
+    assert(smc.emergency && smc.fans[0].speed == 6000); /* invalid mapped input cannot clear the latch */
+    put(argv[1], "temp3_input", "81000\n");
+    read_sensors(&smc, cfg);
+    calc_fan(&smc, cfg);
+    assert(!smc.emergency); /* a fresh safe sample releases after recovery */
+    cfg.temp_hysteresis = 1;
+    put(argv[1], "temp1_input", "90000\n");
+    put(argv[1], "temp3_input", "90000\n");
+    read_sensors(&smc, cfg);
+    calc_fan(&smc, cfg);
     for (enum macfand_profile policy = MACFAND_PROFILE_QUIET;
          policy <= MACFAND_PROFILE_MAXIMUM_COOLING; policy++) {
         smc.profile = policy;

@@ -101,6 +101,8 @@ void calc_fan(struct applesmc *smc, struct mfdconfig cfg)
     int emergency_temp = cfg.emergency_temp > 0 ? cfg.emergency_temp :
         (cfg.profile && cfg.profile->defaultcfg && cfg.profile->defaultcfg->emergency_temp > 0
             ? cfg.profile->defaultcfg->emergency_temp : 90);
+    int emergency_hysteresis = cfg.temp_hysteresis >= 0 && cfg.temp_hysteresis <= 10
+        ? cfg.temp_hysteresis : 0;
     smc->emergency_temp = emergency_temp;
     smc->emergency = !isfinite(smc->temp_max) || smc->temp_max >= emergency_temp;
     for (int i = 0; i < smc->fan_cnt; i++) {
@@ -118,6 +120,16 @@ void calc_fan(struct applesmc *smc, struct mfdconfig cfg)
         float temp = use_avg ? smc->temp_avg : f->sensor_avg;
         int emergency = !isfinite(temp) || !isfinite(smc->temp_max) ||
             smc->temp_max >= emergency_temp || temp >= emergency_temp;
+        /* Emergency cooling stays latched through small threshold crossings.
+         * Invalid observations remain fail-hot and cannot clear the latch. */
+        if (emergency) f->emergency_latched = true;
+        else if (f->emergency_latched) {
+            float release_temp = (float)(emergency_temp - emergency_hysteresis);
+            if (temp < release_temp && smc->temp_max < release_temp)
+                f->emergency_latched = false;
+            else
+                emergency = true;
+        }
         if (emergency || floor >= ceil || lo > hi) {
             smc->emergency = true;
             if (!isfinite(temp)) f->control_temp_valid = false;
