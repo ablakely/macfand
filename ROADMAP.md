@@ -2,7 +2,7 @@
 
 ## MacOverview progress (2026-12-12)
 
-MacOverview is bootstrapped in the owner-authorized existing [ablakely/mac-overview](https://github.com/ablakely/mac-overview) repository. Bounded i3 GET_TREE and GET_WORKSPACES JSON parsers preserve tiling/floating hierarchy, focus/visibility, and output association; 19 synthetic IPC/parser cases pass normal, ASan/UBSan, and GCC `-fanalyzer` qualification. See [MacControl integration contracts](docs/maccontrol-integration.md) for evidence and limits. Next task: implement independent i3 IPC request/reply and event stream handling, then resynchronize on reconnect/restart; no live i3 session has been accessed.
+MacOverview is bootstrapped in the owner-authorized existing [ablakely/mac-overview](https://github.com/ablakely/mac-overview) repository. Bounded i3 request framing and GET_TREE/GET_WORKSPACES JSON parsers preserve tiling/floating hierarchy, focus/visibility, and output association; 21 synthetic IPC/parser cases pass normal, ASan/UBSan, and GCC `-fanalyzer` qualification. See [MacControl integration contracts](docs/maccontrol-integration.md) for evidence and limits. Next task: implement independent i3 IPC request/reply and event stream handling, then resynchronize on reconnect/restart; no live i3 session has been accessed.
 
 ## Current checkpoint
 
