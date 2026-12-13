@@ -176,6 +176,14 @@ int main(void)
     calc_fan(&smc, cfg);
     assert(smc.fans[0].speed == 6000);
 
+    /* Power-supply IDs accept a single class-name component, never paths. */
+    strcpy(profile.fanctrl[0].sensors[0], "power_supply:../../etc:temp");
+    assert(scan_sensors(&smc, cfg) == 0);
+    struct sensor *traversal = sensor_for(&smc, "power_supply:../../etc:temp");
+    assert(traversal && traversal->power_supply_sensor == false && !traversal->hwmon_identity_valid);
+    read_sensors(&smc, cfg);
+    assert(!traversal->valid && isnan(traversal->value));
+
     /* The power-supply ABI reports temperature in tenths of a degree C. */
     strcpy(profile.fanctrl[0].sensors[0], "power_supply:BAT0:temp");
     assert(scan_sensors(&smc, cfg) == 0);
