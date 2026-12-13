@@ -2,22 +2,34 @@ name: C/C++ CI
 
 on:
   push:
-    branches: [ "master" ]
+    branches: [ "master", "dev-applesmc-hwmon-safety" ]
   pull_request:
-    branches: [ "master" ]
+    branches: [ "master", "dev-applesmc-hwmon-safety" ]
 
 jobs:
   build:
-
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
 
     steps:
-    - uses: actions/checkout@v3
+    - uses: actions/checkout@v4
 
     - name: Install dependencies
       run: |
-       sudo apt-get update && sudo apt-get install libconfig-dev 
+        sudo apt-get update
+        sudo apt-get install --yes build-essential libconfig-dev libsystemd-dev pkg-config dbus systemd
 
-    - name: make
-      run: make
+    - name: Build with D-Bus
+      run: |
+        make clean
+        make
+
+    - name: Build without D-Bus
+      run: |
+        make clean
+        make WITH_DBUS=0
+
+    - name: Run synthetic regression suite
+      run: sh tests/run-all.sh
 
