@@ -305,13 +305,13 @@ int main(void)
         "thermal.emergency-override",
         "thermal.history", "fan.profile-selection", "config.reload", "fan.diagnostic-events"
     };
-    bool found_capabilities[sizeof(expected_capabilities) / sizeof(expected_capabilities[0])] = {0};
+    unsigned capability_counts[sizeof(expected_capabilities) / sizeof(expected_capabilities[0])] = {0};
     const char *capability;
     while (sd_bus_message_read(reply, "s", &capability) > 0)
         for (size_t i = 0; i < sizeof(expected_capabilities) / sizeof(expected_capabilities[0]); i++)
-            if (!strcmp(capability, expected_capabilities[i])) found_capabilities[i] = true;
-    for (size_t i = 0; i < sizeof(found_capabilities) / sizeof(found_capabilities[0]); i++)
-        assert(found_capabilities[i]);
+            if (!strcmp(capability, expected_capabilities[i])) capability_counts[i]++;
+    for (size_t i = 0; i < sizeof(capability_counts) / sizeof(capability_counts[0]); i++)
+        assert(capability_counts[i] == 1);
     assert(sd_bus_message_exit_container(reply) > 0);
     sd_bus_message_unref(reply); reply = NULL;
     assert(sd_bus_call_method(client, "org.maccontrol.Macfand1", "/org/maccontrol/Macfand1",
