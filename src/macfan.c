@@ -99,7 +99,7 @@ static int check_competing_fan_controller(void)
     static const char *const names[] = {"mbpfan", "macfanctld", "macfan", "fancontrol", "thinkfan"};
     DIR *proc = opendir(PROC_DIR);
     if (!proc) {
-        fprintf(stderr, "Cannot inspect process table at %s; refusing fan-control startup\n", PROC_DIR);
+        fprintf(stderr, "Cannot inspect process table at %s; refusing fan control\n", PROC_DIR);
         return -1;
     }
     struct dirent *entry;
@@ -153,7 +153,7 @@ static int check_competing_fan_controller(void)
     }
     closedir(proc);
     if (scan_failed) {
-        fprintf(stderr, "Process table inspection failed; refusing fan-control startup\n");
+        fprintf(stderr, "Process table inspection failed; refusing fan control\n");
         return -1;
     }
     return conflict;
@@ -346,6 +346,12 @@ int main(int argc, char *argv[])
     struct timespec next_control = {0};
     while(running)
     {
+        int competing_controller = check_competing_fan_controller();
+        if (competing_controller != 0) {
+            fprintf(stderr, "Competing fan controller detected or process table unavailable; stopping macfand\n");
+            exit_status = EX_TEMPFAIL;
+            break;
+        }
         struct timespec now;
         if (monotonic_now(&now) < 0) {
             exit_status = EXIT_FAILURE;

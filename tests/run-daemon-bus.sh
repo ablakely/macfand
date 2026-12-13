@@ -269,6 +269,56 @@ wait "$daemonpid"
 daemonpid=
 [ "$(cat "$hw/hwmon0/pwm1_enable")" = 2 ]
 [ ! -e "$tmp/macfand-no-dbus.pid" ]
+
+# A known controller that appears after startup must cause a controlled exit
+# and firmware-mode restoration on the next standalone control iteration.
+"$tmp/macfand-no-dbus-test" -n -d >"$tmp/runtime-conflict.log" 2>&1 &
+daemonpid=$!
+i=0
+until [ "$(cat "$hw/hwmon0/pwm1_enable")" = 1 ]; do
+    kill -0 "$daemonpid"
+    [ "$i" -lt 100 ] || { cat "$tmp/runtime-conflict.log" >&2; exit 1; }
+    sleep 0.02; i=$((i+1))
+done
+mkdir -p "$tmp/proc/4242"
+printf 'mbpfan\n' > "$tmp/proc/4242/comm"
+if wait "$daemonpid"; then
+    echo 'daemon unexpectedly continued after a competing controller appeared' >&2
+    exit 1
+else
+    status=$?
+fi
+daemonpid=
+[ "$status" -eq 75 ]
+grep -q 'Competing fan controller detected' "$tmp/runtime-conflict.log"
+[ "$(cat "$hw/hwmon0/pwm1_enable")" = 2 ]
+[ ! -e "$tmp/macfand-no-dbus.pid" ]
+
+# Losing process-table visibility during operation also fails closed and
+# returns the synthetic fan to firmware control.
+rm -rf "$tmp/proc/4242"
+"$tmp/macfand-no-dbus-test" -n -d >"$tmp/runtime-proc-loss.log" 2>&1 &
+daemonpid=$!
+i=0
+until [ "$(cat "$hw/hwmon0/pwm1_enable")" = 1 ]; do
+    kill -0 "$daemonpid"
+    [ "$i" -lt 100 ] || { cat "$tmp/runtime-proc-loss.log" >&2; exit 1; }
+    sleep 0.02; i=$((i+1))
+done
+mv "$tmp/proc" "$tmp/proc-unavailable"
+if wait "$daemonpid"; then
+    echo 'daemon unexpectedly continued after process-table loss' >&2
+    exit 1
+else
+    status=$?
+fi
+daemonpid=
+mv "$tmp/proc-unavailable" "$tmp/proc"
+[ "$status" -eq 75 ]
+grep -q 'Cannot inspect process table' "$tmp/runtime-proc-loss.log"
+[ "$(cat "$hw/hwmon0/pwm1_enable")" = 2 ]
+[ ! -e "$tmp/macfand-no-dbus.pid" ]
+
 echo 'standalone no-D-Bus signal restoration test PASS'
 
 # Startup rejection after lock acquisition removes the owned PID file.
