@@ -228,6 +228,14 @@ int main(int argc, char **argv)
         assert(p->fandesc[0].desc[0]);
         assert(p->fanctrl[0].active);
     }
+    if (!strcmp(argv[2], "imac18,3")) {
+        size_t descriptions = 0;
+        while (descriptions < MAXSENSORS && p->sensordesc[descriptions].id[0])
+            descriptions++;
+        assert(descriptions == 53); /* Regression: issue #4 exceeded the old 50-entry limit. */
+        assert(!strcmp(p->sensordesc[0].id, "PGTR"));
+        assert(!strcmp(p->sensordesc[52].id, "PSTR"));
+    }
     free(p->defaultcfg); free(p); free(cfg.modelID);
     return 0;
 }
