@@ -31,7 +31,8 @@ dbus-run-session -- sh -eu -c '
         attempt=0
         while :; do
             "$client" fan status --json > "$temp/$filename.json"
-            if grep -q "InvalidReply" "$temp/$filename.json"; then break; fi
+            if grep -q "InvalidReply" "$temp/$filename.json" ||
+               { [ "$filename" = "trailing-fan-field" ] && grep -q "ENOMSG" "$temp/$filename.json"; }; then break; fi
             attempt=$((attempt + 1))
             if [ "$attempt" -ge 50 ]; then
                 echo "macctl did not reject $mode" >&2
@@ -40,12 +41,15 @@ dbus-run-session -- sh -eu -c '
             fi
             sleep 0.02
         done
-        python3 - "$temp/$filename.json" <<PY
+python3 - "$temp/$filename.json" "$filename" <<PY
 import json, sys
 with open(sys.argv[1], encoding="utf-8") as stream:
     result = json.load(stream)
 assert result["fans"] is None
-assert result["error"]["name"].endswith("InvalidReply")
+if sys.argv[2].startswith("trailing-"):
+    assert result["error"]["name"]
+else:
+    assert result["error"]["name"].endswith("InvalidReply")
 PY
     }
 
@@ -236,6 +240,9 @@ PY
     kill "$mock_pid"
     wait "$mock_pid" 2>/dev/null || true
     run_invalid_fan_reply MACCTL_BAD_FAN_BOUNDS bad-fan-bounds
+    kill "$mock_pid"
+    wait "$mock_pid" 2>/dev/null || true
+    run_invalid_fan_reply MACCTL_TRAILING_FAN_FIELD trailing-fan-field
     "$client" --bad >/dev/null 2>&1 && exit 1 || code=$?
     [ "${code:-0}" -eq 2 ]
     kill "$mock_pid"
@@ -261,6 +268,30 @@ with open(sys.argv[1], encoding="utf-8") as stream:
 component = result["components"]["macfand"]
 assert component["availability"] == "unavailable"
 assert component["error"]["name"].endswith("InvalidReply")
+PY
+    kill "$mock_pid"
+    wait "$mock_pid" 2>/dev/null || true
+    MACCTL_TRAILING_STATUS_FIELD=1 "$mock" &
+    mock_pid=$!
+    attempt=0
+    while :; do
+        "$client" status --json > "$temp/trailing-status-field.json"
+        if grep -Eq "InvalidReply|ENOMSG" "$temp/trailing-status-field.json"; then break; fi
+        attempt=$((attempt + 1))
+        if [ "$attempt" -ge 50 ]; then
+            echo "macctl did not reject trailing GetStatus fields" >&2
+            cat "$temp/trailing-status-field.json" >&2
+            exit 1
+        fi
+        sleep 0.02
+    done
+    python3 - "$temp/trailing-status-field.json" <<PY
+import json, sys
+with open(sys.argv[1], encoding="utf-8") as stream:
+    result = json.load(stream)
+component = result["components"]["macfand"]
+assert component["availability"] == "unavailable"
+assert component["error"]["name"]
 PY
     kill "$mock_pid"
     wait "$mock_pid" 2>/dev/null || true

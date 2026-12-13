@@ -247,6 +247,11 @@ static void copy_error(struct component_status *status, const sd_bus_error *erro
              message ? message : "request failed");
 }
 
+static bool message_consumed(const sd_bus_message *message)
+{
+    return sd_bus_message_at_end((sd_bus_message *)message, 1) > 0;
+}
+
 static bool parse_observation_time(const char *json, uint64_t *observed)
 {
     const char *field = strstr(json, "\"observation_age_usec\":");
@@ -312,7 +317,8 @@ static int request_profile(const char *profile, char *selected, size_t selected_
     }
     const char *effective = NULL;
     r = sd_bus_message_read(reply, "s", &effective);
-    if (r <= 0 || !effective || strlen(effective) >= selected_size) {
+    if (r <= 0 || !effective || !effective[0] ||
+        strlen(effective) >= selected_size || !message_consumed(reply)) {
         set_error(error_name, error_name_size, error_message, error_message_size,
                   "org.maccontrol.Macfand1.Error.InvalidReply",
                   "SetProfile returned an invalid response");
@@ -356,7 +362,7 @@ static int request_reload(bool *accepted, char *error_name,
     }
     int result;
     r = sd_bus_message_read(reply, "b", &result);
-    if (r <= 0 || (result != 0 && result != 1)) {
+    if (r <= 0 || (result != 0 && result != 1) || !message_consumed(reply)) {
         set_error(error_name, error_name_size, error_message, error_message_size,
                   "org.maccontrol.Macfand1.Error.InvalidReply",
                   "RequestReload returned an invalid response");
@@ -404,7 +410,8 @@ static int collect_status(struct component_status *status)
     if (r <= 0 || !daemon_version || !api_version ||
         !daemon_version[0] || !api_version[0] ||
         strlen(daemon_version) >= sizeof(status->daemon_version) ||
-        strlen(api_version) >= sizeof(status->api_version)) {
+        strlen(api_version) >= sizeof(status->api_version) ||
+        !message_consumed(reply)) {
         copy_error(status, NULL, "org.maccontrol.Macfand1.Error.InvalidReply",
                    "GetVersion returned an invalid response");
         goto unavailable;
@@ -423,6 +430,7 @@ static int collect_status(struct component_status *status)
     const char *json = NULL;
     r = sd_bus_message_read(reply, "s", &json);
     if (r <= 0 || !json || strlen(json) >= sizeof(status->status) ||
+        !message_consumed(reply) ||
         !json_object_valid(json)) {
         copy_error(status, NULL, "org.maccontrol.Macfand1.Error.InvalidReply",
                    "GetStatus returned an invalid response");
@@ -456,7 +464,8 @@ static int collect_status(struct component_status *status)
         }
         strcpy(status->capabilities[status->capability_count++], capability);
     }
-    if (r < 0 || sd_bus_message_exit_container(reply) < 0) {
+    if (r < 0 || sd_bus_message_exit_container(reply) < 0 ||
+        !message_consumed(reply)) {
         copy_error(status, NULL, "org.maccontrol.Macfand1.Error.InvalidReply",
                    "GetCapabilities could not be decoded");
         goto unavailable;
@@ -523,7 +532,8 @@ static int collect_sensors(struct sensor_reading *sensors, size_t *count,
         r = sd_bus_message_exit_container(reply);
         if (r < 0) goto invalid;
     }
-    if (r < 0 || sd_bus_message_exit_container(reply) < 0) goto invalid;
+    if (r < 0 || sd_bus_message_exit_container(reply) < 0 ||
+        !message_consumed(reply)) goto invalid;
     goto done;
 
 invalid:
@@ -667,7 +677,8 @@ static int read_fan_rows(sd_bus_message *reply, struct fan_reading *fans,
         r = sd_bus_message_exit_container(reply);
         if (r < 0) return -1;
     }
-    if (r < 0 || sd_bus_message_exit_container(reply) < 0) {
+    if (r < 0 || sd_bus_message_exit_container(reply) < 0 ||
+        !message_consumed(reply)) {
         set_error(error_name, error_name_size, error_message, error_message_size,
                   "org.maccontrol.Macfand1.Error.InvalidReply",
                   "fan method response could not be decoded");
@@ -803,7 +814,8 @@ static int collect_profiles(char profiles[PROFILE_COUNT_MAX][CAPABILITY_MAX],
         }
         strcpy(profiles[(*count)++], profile);
     }
-    if (r < 0 || sd_bus_message_exit_container(reply) < 0) {
+    if (r < 0 || sd_bus_message_exit_container(reply) < 0 ||
+        !message_consumed(reply)) {
         set_error(error_name, error_name_size, error_message, error_message_size,
                   "org.maccontrol.Macfand1.Error.InvalidReply",
                   "GetProfiles response could not be decoded");
@@ -895,7 +907,8 @@ static int collect_history(struct thermal_sample *samples, size_t *count,
         r = sd_bus_message_exit_container(reply);
         if (r < 0) goto invalid;
     }
-    if (r < 0 || sd_bus_message_exit_container(reply) < 0) goto invalid;
+    if (r < 0 || sd_bus_message_exit_container(reply) < 0 ||
+        !message_consumed(reply)) goto invalid;
     goto done;
 invalid:
     set_error(error_name, error_name_size, error_message, error_message_size,

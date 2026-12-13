@@ -22,6 +22,10 @@ static int get_status(sd_bus_message *call, void *userdata, sd_bus_error *error)
 {
     (void)userdata;
     (void)error;
+    if (getenv("MACCTL_TRAILING_STATUS_FIELD"))
+        return sd_bus_reply_method_return(call, "ss",
+            "{\"model_id\":\"MacBookProTest\",\"observation_age_usec\":1000}",
+            "unexpected");
     if (getenv("MACCTL_MALFORMED_STATUS"))
         return sd_bus_reply_method_return(call, "s", "{\"model_id\":}");
     return sd_bus_reply_method_return(call, "s",
@@ -78,6 +82,8 @@ static int get_fans(sd_bus_message *call, void *userdata, sd_bus_error *error)
     if (r >= 0) r = sd_bus_message_append(reply, "iiiiibb", 2, 2800, 0, 1800, 5500, 0, 1);
     if (r >= 0) r = sd_bus_message_close_container(reply);
     if (r >= 0) r = sd_bus_message_close_container(reply);
+    if (r >= 0 && getenv("MACCTL_TRAILING_FAN_FIELD"))
+        r = sd_bus_message_append(reply, "i", 7);
     if (r >= 0) r = sd_bus_send(sd_bus_message_get_bus(call), reply, NULL);
     sd_bus_message_unref(reply);
     return r;
