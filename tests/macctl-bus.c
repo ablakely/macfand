@@ -8,6 +8,9 @@
 #define BUS_NAME "org.maccontrol.Macfand1"
 #define OBJECT_PATH "/org/maccontrol/Macfand1"
 #define INTERFACE "org.maccontrol.Macfand1"
+#define PLATFORM_BUS_NAME "org.maccontrol.Maccontrold1"
+#define PLATFORM_OBJECT_PATH "/org/maccontrol/Maccontrold1"
+#define PLATFORM_INTERFACE "org.maccontrol.Maccontrold1"
 
 static int get_version(sd_bus_message *call, void *userdata, sd_bus_error *error)
 {
@@ -181,6 +184,102 @@ static int request_reload(sd_bus_message *call, void *userdata, sd_bus_error *er
     return sd_bus_reply_method_return(call, "b", 1);
 }
 
+static int platform_version(sd_bus_message *call, void *userdata,
+                            sd_bus_error *error)
+{
+    (void)userdata;
+    (void)error;
+    return sd_bus_reply_method_return(call, "ss", "platform-test", "1");
+}
+
+static int platform_capabilities(sd_bus_message *call, void *userdata,
+                                 sd_bus_error *error)
+{
+    (void)userdata;
+    (void)error;
+    sd_bus_message *reply = NULL;
+    int r = sd_bus_message_new_method_return(call, &reply);
+    if (r >= 0) r = sd_bus_message_open_container(reply, 'a', "s");
+    if (r >= 0) r = sd_bus_message_append(reply, "s", "platform.dmi");
+    if (r >= 0) r = sd_bus_message_append(reply, "s", "cpu.rapl-read");
+    if (r >= 0) r = sd_bus_message_close_container(reply);
+    if (r >= 0) r = sd_bus_send(sd_bus_message_get_bus(call), reply, NULL);
+    sd_bus_message_unref(reply);
+    return r;
+}
+
+static int platform_empty_array(sd_bus_message *call, const char *signature)
+{
+    sd_bus_message *reply = NULL;
+    int r = sd_bus_message_new_method_return(call, &reply);
+    if (r >= 0) r = sd_bus_message_open_container(reply, 'a', signature);
+    if (r >= 0) r = sd_bus_message_close_container(reply);
+    if (r >= 0) r = sd_bus_send(sd_bus_message_get_bus(call), reply, NULL);
+    sd_bus_message_unref(reply);
+    return r;
+}
+
+static int platform_properties(sd_bus_message *call, void *userdata,
+                               sd_bus_error *error)
+{
+    (void)userdata;
+    (void)error;
+    return platform_empty_array(call, "{sv}");
+}
+
+static int platform_identity(sd_bus_message *call, void *userdata,
+                             sd_bus_error *error)
+{
+    (void)userdata;
+    (void)error;
+    sd_bus_message *reply = NULL;
+    int r = sd_bus_message_new_method_return(call, &reply);
+    if (r >= 0) r = sd_bus_message_open_container(reply, 'a', "{sv}");
+    if (r >= 0) r = sd_bus_message_open_container(reply, 'e', "sv");
+    if (r >= 0) r = sd_bus_message_append(reply, "s", "model_id");
+    if (r >= 0) r = sd_bus_message_open_container(reply, 'v', "s");
+    if (r >= 0) r = sd_bus_message_append(reply, "s", "MacBookPro11,5");
+    if (r >= 0) r = sd_bus_message_close_container(reply);
+    if (r >= 0) r = sd_bus_message_close_container(reply);
+    if (r >= 0) r = sd_bus_message_open_container(reply, 'e', "sv");
+    if (r >= 0) r = sd_bus_message_append(reply, "s", "memory_bytes");
+    if (r >= 0) r = sd_bus_message_open_container(reply, 'v', "t");
+    if (r >= 0) r = sd_bus_message_append(reply, "t", (uint64_t)17179869184ULL);
+    if (r >= 0) r = sd_bus_message_close_container(reply);
+    if (r >= 0) r = sd_bus_message_close_container(reply);
+    if (r >= 0) r = sd_bus_message_close_container(reply);
+    if (r >= 0) r = sd_bus_send(sd_bus_message_get_bus(call), reply, NULL);
+    sd_bus_message_unref(reply);
+    return r;
+}
+
+static int platform_graphics(sd_bus_message *call, void *userdata,
+                             sd_bus_error *error)
+{
+    (void)userdata;
+    (void)error;
+    if (getenv("MACCTL_PLATFORM_OVERSIZED")) {
+        sd_bus_message *reply = NULL;
+        int r = sd_bus_message_new_method_return(call, &reply);
+        if (r >= 0) r = sd_bus_message_open_container(reply, 'a', "(sa{sv})");
+        char id[900];
+        memset(id, 'x', sizeof(id) - 1U);
+        id[sizeof(id) - 1U] = '\0';
+        for (unsigned int i = 0; r >= 0 && i < 1400U; i++) {
+            r = sd_bus_message_open_container(reply, 'r', "sa{sv}");
+            if (r >= 0) r = sd_bus_message_append(reply, "s", id);
+            if (r >= 0) r = sd_bus_message_open_container(reply, 'a', "{sv}");
+            if (r >= 0) r = sd_bus_message_close_container(reply);
+            if (r >= 0) r = sd_bus_message_close_container(reply);
+        }
+        if (r >= 0) r = sd_bus_message_close_container(reply);
+        if (r >= 0) r = sd_bus_send(sd_bus_message_get_bus(call), reply, NULL);
+        sd_bus_message_unref(reply);
+        return r;
+    }
+    return platform_empty_array(call, "(sa{sv})");
+}
+
 static const sd_bus_vtable vtable[] = {
     SD_BUS_VTABLE_START(0),
     SD_BUS_METHOD("GetVersion", "", "ss", get_version, SD_BUS_VTABLE_UNPRIVILEGED),
@@ -196,6 +295,20 @@ static const sd_bus_vtable vtable[] = {
     SD_BUS_VTABLE_END
 };
 
+static const sd_bus_vtable platform_vtable[] = {
+    SD_BUS_VTABLE_START(0),
+    SD_BUS_METHOD("GetVersion", "", "ss", platform_version, SD_BUS_VTABLE_UNPRIVILEGED),
+    SD_BUS_METHOD("GetCapabilities", "", "as", platform_capabilities, SD_BUS_VTABLE_UNPRIVILEGED),
+    SD_BUS_METHOD("GetPlatform", "", "a{sv}", platform_identity, SD_BUS_VTABLE_UNPRIVILEGED),
+    SD_BUS_METHOD("GetGraphicsDevices", "", "a(sa{sv})", platform_graphics, SD_BUS_VTABLE_UNPRIVILEGED),
+    SD_BUS_METHOD("GetPowerStatus", "", "a{sv}", platform_properties, SD_BUS_VTABLE_UNPRIVILEGED),
+    SD_BUS_METHOD("GetDisplayStatus", "", "a{sv}", platform_properties, SD_BUS_VTABLE_UNPRIVILEGED),
+    SD_BUS_METHOD("GetPowerProfileStatus", "", "a{sv}", platform_properties, SD_BUS_VTABLE_UNPRIVILEGED),
+    SD_BUS_METHOD("GetCpuPowerStatus", "", "a{sv}", platform_properties, SD_BUS_VTABLE_UNPRIVILEGED),
+    SD_BUS_METHOD("GetPolicyOwnershipStatus", "", "a{sv}", platform_properties, SD_BUS_VTABLE_UNPRIVILEGED),
+    SD_BUS_VTABLE_END
+};
+
 int main(void)
 {
     sd_bus *bus = NULL;
@@ -203,6 +316,11 @@ int main(void)
     if (r < 0) return 1;
     r = sd_bus_add_object_vtable(bus, NULL, OBJECT_PATH, INTERFACE, vtable, NULL);
     if (r >= 0) r = sd_bus_request_name(bus, BUS_NAME, 0);
+    if (r >= 0 && getenv("MACCTL_MOCK_MACCONTROLD"))
+        r = sd_bus_add_object_vtable(bus, NULL, PLATFORM_OBJECT_PATH,
+                                     PLATFORM_INTERFACE, platform_vtable, NULL);
+    if (r >= 0 && getenv("MACCTL_MOCK_MACCONTROLD"))
+        r = sd_bus_request_name(bus, PLATFORM_BUS_NAME, 0);
     if (r < 0) {
         sd_bus_unref(bus);
         return 1;

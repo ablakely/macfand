@@ -39,7 +39,7 @@ make WITH_DBUS=0
 
 When built with D-Bus, read-only status remains available without Polkit. The installed system-bus policy limits name ownership to root while allowing ordinary clients to call the service and receive its signals; macfand itself authorizes and validates all mutations through the installed Polkit action. Profile changes require an authorized request. macfand continues cooling if the system bus, Polkit, or a client is unavailable. A `WITH_DBUS=0` install omits both bus and Polkit policy files.
 
-## macctl status prototype
+## macctl service client
 
 `macctl` is an optional, unprivileged D-Bus client; it is not part of macfand's default build or runtime dependencies. With libsystemd development files installed, build and run its current read-only status command with:
 
@@ -47,6 +47,12 @@ When built with D-Bus, read-only status remains available without Polkit. The in
 make macctl
 ./macctl status
 ./macctl status --json
+./macctl gpu status
+./macctl power status
+./macctl battery status
+./macctl display status
+./macctl keyboard status
+./macctl cpu status
 ./macctl diagnostics
 ./macctl sensors
 ./macctl sensors --json
@@ -56,7 +62,7 @@ make macctl
 ./macctl fan reload
 ```
 
-The JSON responses use schema version 1 and represent unavailable sensors and fan RPM observations as `null` with separate validity fields. The current prototype queries macfand and reports maccontrold as not implemented. `make install-cli` installs the client separately; status inspection does not require sudo. Profile selection and reload requests are sent to macfand, which performs authorization and validation; the client does not write hardware controls directly. Reload output confirms only that macfand accepted and queued the request. Reserved `gpu`, `power`, `battery`, `display`, `keyboard`, and `overview` namespaces return explicit not-implemented errors while their owning services are unavailable.
+The JSON responses use schema version 1 and represent unavailable sensors and fan RPM observations as `null` with separate validity fields. `status` and `info` combine macfand with read-only calls to maccontrold API 1 when it is available. The `gpu`, `power`, `battery`, `display`, `keyboard`, and `cpu` namespaces query only their corresponding maccontrold status methods; unavailable service or unsupported subcommands return a nonzero result. maccontrold capabilities and typed observations are passed through as JSON, with no hardware writes from macctl. `make install-cli` installs the client separately; status inspection does not require sudo. Profile selection and reload requests are sent to macfand, which performs authorization and validation; the client does not write hardware controls directly. Reload output confirms only that macfand accepted and queued the request. The `overview` namespace remains an explicit not-implemented error while MacOverview has no CLI integration.
 
 ## Regression tests
 

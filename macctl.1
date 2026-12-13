@@ -18,6 +18,9 @@ macctl \- read MacControl service status
 .B diagnostics
 [\fB--json\fR]
 .br
+.B macctl gpu|power|battery|display|keyboard|cpu status
+[\fB--json\fR]
+.br
 .B macctl fan status
 [\fB--json\fR]
 .br
@@ -35,7 +38,16 @@ macctl \- read MacControl service status
 .B macctl status
 and
 .B macctl info
-query the system D-Bus API and report the macfand version, cached status, capabilities, and observation age. The prototype also reports maccontrold as unavailable until that service is implemented.
+query the system D-Bus APIs and report independent macfand and maccontrold availability. maccontrold version, capabilities, and read-only platform observations are included when its API is available.
+.PP
+.B macctl gpu status,
+.B power status,
+.B battery status,
+.B display status,
+.B keyboard status,
+and
+.B cpu status
+query the corresponding read-only maccontrold methods. They return a nonzero status if maccontrold is unavailable. Unsupported subcommands are rejected; no GPU policy or hardware mutation commands are implemented here.
 .PP
 .B macctl sensors
 prints cached temperature sensor observations, validity, and sample age. Unavailable values remain unavailable and are never shown as zero.
@@ -55,7 +67,7 @@ requests an authorized configuration reload. Success means macfand accepted and 
 .B macctl diagnostics
 reports cached daemon health and thermal history. It does not trigger additional sensor reads.
 .PP
-Status inspection is read-only and does not require root privileges. The client never writes sysfs or SMC controls. It uses bounded D-Bus method-call timeouts; unavailable services are reported in the output while status commands exit successfully if output was produced.
+Status inspection is read-only and does not require root privileges. The client never writes sysfs or SMC controls. D-Bus calls have bounded timeouts. Aggregate status can report one service unavailable while returning the other service's data.
 .SH OPTIONS
 .TP
 .B --json
@@ -69,10 +81,10 @@ Show the macctl client version.
 .SH EXIT STATUS
 .TP
 .B 0
-The read-only result was produced, including when a service is unavailable.
+The command produced its read-only result. Aggregate status succeeds when one optional service is unavailable and reports that component's error.
 .TP
 .B 1
-Output could not be produced.
+The requested service is unavailable or output could not be produced. Component-specific platform commands require maccontrold.
 .TP
 .B 2
 Invalid command syntax or arguments.

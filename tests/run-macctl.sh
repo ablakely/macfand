@@ -206,7 +206,7 @@ PY
         echo "unimplemented GPU namespace unexpectedly succeeded" >&2
         exit 1
     fi
-    grep -q "maccontrold is not implemented" "$temp/gpu.err"
+    grep -q "maccontrold: unavailable" "$temp/gpu.out"
     if "$client" overview show > "$temp/overview.out" 2> "$temp/overview.err"; then
         echo "unimplemented overview namespace unexpectedly succeeded" >&2
         exit 1
@@ -217,17 +217,18 @@ import json, sys
 with open(sys.argv[1], encoding="utf-8") as stream:
     result = json.load(stream)
 component = result["components"]["macfand"]
-assert result["schema_version"] == 1
-assert component["availability"] == "available"
-assert component["daemon_version"] == "test-version"
-assert component["api_major"] == 1
-assert component["observed_monotonic_usec"] <= result["generated_monotonic_usec"]
-assert component["capabilities"] == ["fan.control", "sensor.temperature"]
-assert component["status"]["model_id"] == "MacBookProTest"
+assert result["schema_version"] == 1, result
+assert component["availability"] == "available", component
+assert component["daemon_version"] == "test-version", component
+assert component["api_major"] == 1, component
+assert component["observed_monotonic_usec"] <= result["generated_monotonic_usec"], result
+assert component["capabilities"] == ["fan.control", "sensor.temperature"], component
+assert component["status"]["model_id"] == "MacBookProTest", component
 platform = result["components"]["maccontrold"]
-assert platform["availability"] == "unavailable"
-assert platform["api_major"] is None
-assert "not implemented" in platform["error"]["message"]
+assert platform["availability"] == "unavailable", platform
+assert platform["api_major"] is None, platform
+assert platform["error"]["name"], platform
+assert platform["error"]["message"], platform
 PY
 
     kill "$mock_pid"
@@ -410,5 +411,91 @@ assert result["sensors"] is None
 assert result["error"]["name"]
 PY
 ' sh "$tmp/macctl" "$tmp/macctl-bus" "$tmp" "$client_version"
+
+dbus-run-session -- sh -eu -c '
+    client=$1
+    mock=$2
+    temp=$3
+    MACCTL_MOCK_MACCONTROLD=1 "$mock" &
+    mock_pid=$!
+    trap "kill \\$mock_pid 2>/dev/null || true; wait \\$mock_pid 2>/dev/null || true" EXIT HUP INT TERM
+    attempt=0
+    while :; do
+        "$client" gpu --json > "$temp/platform-gpu.json" || true
+        if grep -q "platform-test" "$temp/platform-gpu.json"; then break; fi
+        attempt=$((attempt + 1))
+        if [ "$attempt" -ge 50 ]; then
+            echo "macctl did not observe the private maccontrold mock" >&2
+            cat "$temp/platform-gpu.json" >&2
+            exit 1
+        fi
+        sleep 0.02
+    done
+    python3 - "$temp/platform-gpu.json" <<PY
+import json, sys
+with open(sys.argv[1], encoding="utf-8") as stream:
+    result = json.load(stream)
+assert result["schema_version"] == 1
+component = result["components"]["maccontrold"]
+assert component["availability"] == "available"
+assert component["daemon_version"] == "platform-test"
+assert component["api_major"] == 1
+assert component["capabilities"] == ["platform.dmi", "cpu.rapl-read"]
+assert component["results"] == {"GetGraphicsDevices": []}
+PY
+    "$client" status --json > "$temp/platform-status.json"
+    python3 - "$temp/platform-status.json" <<PY
+import json, sys
+with open(sys.argv[1], encoding="utf-8") as stream:
+    result = json.load(stream)
+assert result["components"]["macfand"]["availability"] == "available"
+platform = result["components"]["maccontrold"]
+assert platform["availability"] == "available"
+assert set(platform["results"]) == {
+    "GetPlatform", "GetGraphicsDevices", "GetPowerStatus",
+    "GetDisplayStatus", "GetPowerProfileStatus", "GetCpuPowerStatus",
+    "GetPolicyOwnershipStatus"
+}
+assert platform["results"]["GetPlatform"] == {
+    "model_id": "MacBookPro11,5", "memory_bytes": 17179869184
+}
+assert all(value == {} for key, value in platform["results"].items()
+           if key not in {"GetGraphicsDevices", "GetPlatform"})
+PY
+    "$client" battery --json > "$temp/platform-battery.json"
+    python3 - "$temp/platform-battery.json" <<PY
+import json, sys
+with open(sys.argv[1], encoding="utf-8") as stream:
+    result = json.load(stream)
+assert result["components"]["maccontrold"]["results"] == {
+    "GetPowerStatus": {}
+}
+PY
+    "$client" info > "$temp/platform-info.txt"
+    grep -q "maccontrold: available (version platform-test, API 1)" "$temp/platform-info.txt"
+    kill "$mock_pid"
+    wait "$mock_pid" 2>/dev/null || true
+    MACCTL_MOCK_MACCONTROLD=1 MACCTL_PLATFORM_OVERSIZED=1 "$mock" &
+    mock_pid=$!
+    attempt=0
+    while :; do
+        "$client" gpu status --json > "$temp/platform-oversized.json" || true
+        if grep -q "platform-test" "$temp/platform-oversized.json"; then break; fi
+        attempt=$((attempt + 1))
+        if [ "$attempt" -ge 50 ]; then
+            echo "macctl did not observe the oversized-response fixture" >&2
+            cat "$temp/platform-oversized.json" >&2
+            exit 1
+        fi
+        sleep 0.02
+    done
+    python3 - "$temp/platform-oversized.json" <<PY
+import json, sys
+with open(sys.argv[1], encoding="utf-8") as stream:
+    result = json.load(stream)
+graphics = result["components"]["maccontrold"]["results"]["GetGraphicsDevices"]
+assert graphics["error"]["name"].endswith("InvalidReply")
+PY
+' sh "$tmp/macctl" "$tmp/macctl-bus" "$tmp"
 
 echo 'macctl private-bus tests PASS'

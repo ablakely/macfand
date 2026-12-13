@@ -12,9 +12,13 @@
 #define BUS_NAME "org.maccontrol.Macfand1"
 #define OBJECT_PATH "/org/maccontrol/Macfand1"
 #define INTERFACE "org.maccontrol.Macfand1"
+#define PLATFORM_BUS_NAME "org.maccontrol.Maccontrold1"
+#define PLATFORM_OBJECT_PATH "/org/maccontrol/Maccontrold1"
+#define PLATFORM_INTERFACE "org.maccontrol.Maccontrold1"
 #define CALL_TIMEOUT_USEC (2ULL * 1000000ULL)
 #define MUTATION_TIMEOUT_USEC (40ULL * 1000000ULL)
 #define STATUS_MAX 4096
+#define PLATFORM_REPLY_MAX (1024U * 1024U)
 #define ERROR_MAX 512
 #define VERSION_MAX 128
 #define API_MAX 32
@@ -38,6 +42,16 @@ struct component_status {
     char error_message[ERROR_MAX];
     bool observed_time_valid;
     uint64_t observed_monotonic_usec;
+};
+
+struct platform_status {
+    bool available;
+    char daemon_version[VERSION_MAX];
+    char api_version[API_MAX];
+    char error_name[ERROR_MAX];
+    char error_message[ERROR_MAX];
+    char *capabilities_json;
+    char *results_json;
 };
 
 struct sensor_reading {
@@ -330,6 +344,183 @@ static int call_method(sd_bus *bus, const char *method, sd_bus_message **reply,
     return r;
 }
 
+static int platform_call(sd_bus *bus, const char *method,
+                         sd_bus_message **reply, sd_bus_error *error)
+{
+    sd_bus_message *call = NULL;
+    int r = sd_bus_message_new_method_call(bus, &call, PLATFORM_BUS_NAME,
+        PLATFORM_OBJECT_PATH, PLATFORM_INTERFACE, method);
+    if (r >= 0) r = sd_bus_call(bus, call, CALL_TIMEOUT_USEC, error, reply);
+    sd_bus_message_unref(call);
+    return r;
+}
+
+static int json_message_value(FILE *out, sd_bus_message *message,
+                              unsigned int depth)
+{
+    if (depth > 32U) return -E2BIG;
+    char type = 0;
+    const char *contents = NULL;
+    int r = sd_bus_message_peek_type(message, &type, &contents);
+    if (r <= 0) return r < 0 ? r : -ENODATA;
+    switch (type) {
+    case 's':
+    case 'o':
+    case 'g': {
+        const char *value = NULL;
+        r = sd_bus_message_read_basic(message, type, &value);
+        if (r < 0 || !value) return r < 0 ? r : -EBADMSG;
+        return json_string(out, value);
+    }
+    case 'b': {
+        int value = 0;
+        r = sd_bus_message_read_basic(message, type, &value);
+        if (r < 0) return r;
+        return fputs(value ? "true" : "false", out) == EOF ? -EIO : 0;
+    }
+    case 'y': {
+        uint8_t value = 0;
+        r = sd_bus_message_read_basic(message, type, &value);
+        if (r < 0) return r;
+        return fprintf(out, "%u", (unsigned int)value) < 0 ? -EIO : 0;
+    }
+    case 'n': {
+        int16_t value = 0;
+        r = sd_bus_message_read_basic(message, type, &value);
+        if (r < 0) return r;
+        return fprintf(out, "%d", (int)value) < 0 ? -EIO : 0;
+    }
+    case 'q': {
+        uint16_t value = 0;
+        r = sd_bus_message_read_basic(message, type, &value);
+        if (r < 0) return r;
+        return fprintf(out, "%u", (unsigned int)value) < 0 ? -EIO : 0;
+    }
+    case 'i': {
+        int32_t value = 0;
+        r = sd_bus_message_read_basic(message, type, &value);
+        if (r < 0) return r;
+        return fprintf(out, "%" PRId32, value) < 0 ? -EIO : 0;
+    }
+    case 'u': {
+        uint32_t value = 0;
+        r = sd_bus_message_read_basic(message, type, &value);
+        if (r < 0) return r;
+        return fprintf(out, "%" PRIu32, value) < 0 ? -EIO : 0;
+    }
+    case 'x': {
+        int64_t value = 0;
+        r = sd_bus_message_read_basic(message, type, &value);
+        if (r < 0) return r;
+        return fprintf(out, "%" PRId64, value) < 0 ? -EIO : 0;
+    }
+    case 't': {
+        uint64_t value = 0;
+        r = sd_bus_message_read_basic(message, type, &value);
+        if (r < 0) return r;
+        return fprintf(out, "%" PRIu64, value) < 0 ? -EIO : 0;
+    }
+    case 'd': {
+        double value = 0.0;
+        r = sd_bus_message_read_basic(message, type, &value);
+        if (r < 0) return r;
+        if (!isfinite(value))
+            return fputs("null", out) == EOF ? -EIO : 0;
+        return fprintf(out, "%.17g", value) < 0 ? -EIO : 0;
+    }
+    case 'v': {
+        if (!contents) return -EBADMSG;
+        r = sd_bus_message_enter_container(message, 'v', contents);
+        if (r <= 0) return r < 0 ? r : -EBADMSG;
+        r = json_message_value(out, message, depth + 1U);
+        if (r >= 0) r = sd_bus_message_exit_container(message);
+        return r;
+    }
+    case 'a': {
+        if (!contents) return -EBADMSG;
+        bool object = contents[0] == '{';
+        r = sd_bus_message_enter_container(message, 'a', contents);
+        if (r < 0) return r;
+        if (fputc(object ? '{' : '[', out) == EOF) return -EIO;
+        bool first = true;
+        while ((r = sd_bus_message_peek_type(message, &type, &contents)) > 0) {
+            if (!first && fputc(',', out) == EOF) return -EIO;
+            first = false;
+            if (object) {
+                r = sd_bus_message_enter_container(message, 'e', contents);
+                if (r <= 0) return r < 0 ? r : -EBADMSG;
+                r = json_message_value(out, message, depth + 1U);
+                if (r >= 0 && fputc(':', out) == EOF) r = -EIO;
+                if (r >= 0) r = json_message_value(out, message, depth + 1U);
+                if (r >= 0) r = sd_bus_message_exit_container(message);
+            } else {
+                r = json_message_value(out, message, depth + 1U);
+            }
+            if (r < 0) return r;
+        }
+        if (r < 0) return r;
+        if (fputc(object ? '}' : ']', out) == EOF) return -EIO;
+        return sd_bus_message_exit_container(message);
+    }
+    case 'r': {
+        r = sd_bus_message_enter_container(message, 'r', contents);
+        if (r <= 0) return r < 0 ? r : -EBADMSG;
+        if (fputc('[', out) == EOF) return -EIO;
+        bool first = true;
+        while ((r = sd_bus_message_peek_type(message, &type, &contents)) > 0) {
+            if (!first && fputc(',', out) == EOF) return -EIO;
+            first = false;
+            r = json_message_value(out, message, depth + 1U);
+            if (r < 0) return r;
+        }
+        if (r < 0) return r;
+        if (fputc(']', out) == EOF) return -EIO;
+        return sd_bus_message_exit_container(message);
+    }
+    default:
+        return -EOPNOTSUPP;
+    }
+}
+
+static int platform_reply_json(sd_bus_message *reply, char **json)
+{
+    char *buffer = calloc(PLATFORM_REPLY_MAX + 1U, 1U);
+    if (!buffer) return -ENOMEM;
+    FILE *stream = fmemopen(buffer, PLATFORM_REPLY_MAX + 1U, "w");
+    if (!stream) {
+        int saved_errno = errno;
+        free(buffer);
+        return -saved_errno;
+    }
+    int r = json_message_value(stream, reply, 0U);
+    if (r >= 0 && !message_consumed(reply)) r = -EBADMSG;
+    long end = ftell(stream);
+    if ((end < 0 || ferror(stream)) && r >= 0)
+        r = ferror(stream) ? -E2BIG : -EIO;
+    int close_result = fclose(stream);
+    if (close_result != 0 && r >= 0) r = -EIO;
+    if (r >= 0 && (uint64_t)end > PLATFORM_REPLY_MAX) r = -E2BIG;
+    if (r >= 0) {
+        *json = strndup(buffer, (size_t)end);
+        if (!*json) r = -ENOMEM;
+    }
+    free(buffer);
+    return r;
+}
+
+static void platform_error_json(FILE *out, const sd_bus_error *error,
+                                const char *fallback)
+{
+    const char *name = error && error->name ? error->name :
+                       "org.freedesktop.DBus.Error.Failed";
+    const char *message = error && error->message ? error->message : fallback;
+    fputs("{\"error\":{\"name\":", out);
+    json_string(out, name);
+    fputs(",\"message\":", out);
+    json_string(out, message ? message : "platform query failed");
+    fputs("}}", out);
+}
+
 static int open_system_bus(sd_bus **bus);
 static void set_error(char *name, size_t name_size, char *message,
                       size_t message_size, const char *error_name,
@@ -523,6 +714,227 @@ static int collect_status(struct component_status *status)
     return 0;
 
 unavailable:
+    sd_bus_message_unref(reply);
+    sd_bus_error_free(&error);
+    sd_bus_unref(bus);
+    return 0;
+}
+
+static void platform_status_free(struct platform_status *status)
+{
+    free(status->capabilities_json);
+    free(status->results_json);
+    status->capabilities_json = NULL;
+    status->results_json = NULL;
+}
+
+static void print_platform_component_json(const struct platform_status *status)
+{
+    if (!status->available) {
+        fputs("{\"availability\":\"unavailable\",\"daemon_version\":null,\"api_major\":null,\"capabilities\":null,\"results\":null,\"error\":{\"name\":",
+              stdout);
+        json_string(stdout, status->error_name[0] ? status->error_name :
+            "org.freedesktop.DBus.Error.ServiceUnknown");
+        fputs(",\"message\":", stdout);
+        json_string(stdout, status->error_message[0] ? status->error_message :
+            "maccontrold is unavailable");
+        fputs("}}", stdout);
+        return;
+    }
+    char *end = NULL;
+    errno = 0;
+    unsigned long api = strtoul(status->api_version, &end, 10);
+    if (errno || end == status->api_version || !end || *end ||
+        api > UINT32_MAX) {
+        fputs("{\"availability\":\"unavailable\",\"error\":{\"name\":\"org.maccontrol.Maccontrold1.Error.InvalidReply\",\"message\":\"invalid API major\"}}",
+              stdout);
+        return;
+    }
+    fputs("{\"availability\":\"available\",\"daemon_version\":", stdout);
+    json_string(stdout, status->daemon_version);
+    printf(",\"api_major\":%lu,\"capabilities\":%s,\"results\":%s}",
+        api, status->capabilities_json ? status->capabilities_json : "null",
+        status->results_json ? status->results_json : "{}");
+}
+
+static int print_platform_command(const char *command,
+                                  const struct platform_status *status,
+                                  bool json)
+{
+    if (json) {
+        fputs("{\"schema_version\":1,\"components\":{\"maccontrold\":",
+              stdout);
+        print_platform_component_json(status);
+        fputs("}}\n", stdout);
+    } else if (!status->available) {
+        printf("maccontrold: unavailable\nError: %s: %s\n",
+               status->error_name, status->error_message);
+    } else {
+        printf("maccontrold: available (version %s, API %s)\n",
+               status->daemon_version, status->api_version);
+        if (status->capabilities_json)
+            printf("Capabilities: %s\n", status->capabilities_json);
+        if (status->results_json)
+            printf("%s observations: %s\n", command,
+                   status->results_json);
+    }
+    return (!status->available || ferror(stdout)) ? 1 : 0;
+}
+
+static const char *const *platform_methods_for(const char *command,
+                                                size_t *count)
+{
+    static const char *const status_methods[] = {
+        "GetPlatform", "GetGraphicsDevices", "GetPowerStatus",
+        "GetDisplayStatus", "GetPowerProfileStatus", "GetCpuPowerStatus",
+        "GetPolicyOwnershipStatus"
+    };
+    static const char *const gpu_methods[] = { "GetGraphicsDevices" };
+    static const char *const power_methods[] = {
+        "GetPowerStatus", "GetPowerProfileStatus"
+    };
+    static const char *const battery_methods[] = { "GetPowerStatus" };
+    static const char *const display_methods[] = { "GetDisplayStatus" };
+    static const char *const cpu_methods[] = {
+        "GetCpuPowerStatus", "GetPolicyOwnershipStatus"
+    };
+    if (!strcmp(command, "status") || !strcmp(command, "diagnostics")) {
+        *count = sizeof(status_methods) / sizeof(status_methods[0]);
+        return status_methods;
+    }
+    if (!strcmp(command, "info")) {
+        *count = 1U;
+        return &status_methods[0];
+    }
+    if (!strcmp(command, "gpu")) {
+        *count = sizeof(gpu_methods) / sizeof(gpu_methods[0]);
+        return gpu_methods;
+    }
+    if (!strcmp(command, "power")) {
+        *count = sizeof(power_methods) / sizeof(power_methods[0]);
+        return power_methods;
+    }
+    if (!strcmp(command, "battery")) {
+        *count = sizeof(battery_methods) / sizeof(battery_methods[0]);
+        return battery_methods;
+    }
+    if (!strcmp(command, "display") || !strcmp(command, "keyboard")) {
+        *count = sizeof(display_methods) / sizeof(display_methods[0]);
+        return display_methods;
+    }
+    if (!strcmp(command, "cpu")) {
+        *count = sizeof(cpu_methods) / sizeof(cpu_methods[0]);
+        return cpu_methods;
+    }
+    return NULL;
+}
+
+static int collect_platform_status(struct platform_status *status,
+                                   const char *const *methods,
+                                   size_t method_count)
+{
+    sd_bus *bus = NULL;
+    sd_bus_error error = SD_BUS_ERROR_NULL;
+    sd_bus_message *reply = NULL;
+    int r = open_system_bus(&bus);
+    if (r < 0) {
+        set_error(status->error_name, sizeof(status->error_name),
+                  status->error_message, sizeof(status->error_message),
+                  "org.freedesktop.DBus.Error.NoServer", strerror(-r));
+        return 0;
+    }
+    r = platform_call(bus, "GetVersion", &reply, &error);
+    if (r < 0) {
+        set_error(status->error_name, sizeof(status->error_name),
+                  status->error_message, sizeof(status->error_message),
+                  error.name ? error.name : "org.freedesktop.DBus.Error.Failed",
+                  error.message ? error.message : "GetVersion failed");
+        goto done;
+    }
+    const char *daemon_version = NULL, *api_version = NULL;
+    r = sd_bus_message_read(reply, "ss", &daemon_version, &api_version);
+    if (r <= 0 || !daemon_version || !daemon_version[0] || !api_version ||
+        !api_major_valid(api_version) ||
+        strlen(daemon_version) >= sizeof(status->daemon_version) ||
+        strlen(api_version) >= sizeof(status->api_version) ||
+        !message_consumed(reply)) {
+        set_error(status->error_name, sizeof(status->error_name),
+                  status->error_message, sizeof(status->error_message),
+                  "org.maccontrol.Maccontrold1.Error.InvalidReply",
+                  "GetVersion returned an invalid response");
+        goto done;
+    }
+    strcpy(status->daemon_version, daemon_version);
+    strcpy(status->api_version, api_version);
+    status->available = true;
+    sd_bus_message_unref(reply);
+    reply = NULL;
+    sd_bus_error_free(&error);
+
+    r = platform_call(bus, "GetCapabilities", &reply, &error);
+    if (r >= 0) {
+        r = platform_reply_json(reply, &status->capabilities_json);
+        if (r < 0) {
+            status->capabilities_json = strdup("null");
+        }
+    } else {
+        status->capabilities_json = strdup("null");
+    }
+    sd_bus_message_unref(reply);
+    reply = NULL;
+    if (!status->capabilities_json) {
+        set_error(status->error_name, sizeof(status->error_name),
+                  status->error_message, sizeof(status->error_message),
+                  "org.freedesktop.DBus.Error.NoMemory", strerror(errno));
+        status->available = false;
+        goto done;
+    }
+    sd_bus_error_free(&error);
+
+    size_t results_size = 0U;
+    FILE *results = open_memstream(&status->results_json, &results_size);
+    if (!results) {
+        set_error(status->error_name, sizeof(status->error_name),
+                  status->error_message, sizeof(status->error_message),
+                  "org.freedesktop.DBus.Error.NoMemory", strerror(errno));
+        status->available = false;
+        goto done;
+    }
+    fputc('{', results);
+    for (size_t i = 0; i < method_count; i++) {
+        if (i) fputc(',', results);
+        json_string(results, methods[i]);
+        fputc(':', results);
+        r = platform_call(bus, methods[i], &reply, &error);
+        if (r < 0) {
+            platform_error_json(results, &error, "method call failed");
+        } else {
+            char *method_json = NULL;
+            r = platform_reply_json(reply, &method_json);
+            if (r < 0) {
+                fprintf(results, "{\"error\":{\"name\":\"org.maccontrol.Maccontrold1.Error.InvalidReply\",\"message\":\"invalid %s response\"}}",
+                        methods[i]);
+            } else {
+                fputs(method_json, results);
+            }
+            free(method_json);
+        }
+        sd_bus_message_unref(reply);
+        reply = NULL;
+        sd_bus_error_free(&error);
+        if (ferror(results)) break;
+    }
+    fputc('}', results);
+    if (fclose(results) != 0 || results_size > 8U * 1024U * 1024U) {
+        free(status->results_json);
+        status->results_json = NULL;
+        set_error(status->error_name, sizeof(status->error_name),
+                  status->error_message, sizeof(status->error_message),
+                  "org.maccontrol.Maccontrold1.Error.InvalidReply",
+                  "platform observations exceed client limits");
+        status->available = false;
+    }
+done:
     sd_bus_message_unref(reply);
     sd_bus_error_free(&error);
     sd_bus_unref(bus);
@@ -969,6 +1381,7 @@ done:
 }
 
 static int print_diagnostics(const struct component_status *status,
+                             const struct platform_status *platform,
                              const struct thermal_sample *samples, size_t count,
                              const char *history_error_name,
                              const char *history_error_message, bool json)
@@ -979,9 +1392,14 @@ static int print_diagnostics(const struct component_status *status,
             json_string(stdout, status->error_name);
             fputs(",\"message\":", stdout);
             json_string(stdout, status->error_message);
-            fputs("}}\n", stdout);
-        } else printf("macfand diagnostics unavailable: %s: %s\n",
-                      status->error_name, status->error_message);
+            fputs("},\"maccontrold\":", stdout);
+            print_platform_component_json(platform);
+            fputs("}\n", stdout);
+        } else {
+            printf("macfand diagnostics unavailable: %s: %s\n",
+                   status->error_name, status->error_message);
+            print_platform_command("diagnostics", platform, false);
+        }
         return ferror(stdout) ? 1 : 0;
     }
     if (json) {
@@ -992,7 +1410,9 @@ static int print_diagnostics(const struct component_status *status,
             json_string(stdout, history_error_name);
             fputs(",\"message\":", stdout);
             json_string(stdout, history_error_message);
-            fputs("}}}\n", stdout);
+            fputs("}},\"maccontrold\":", stdout);
+            print_platform_component_json(platform);
+            fputs("}\n", stdout);
             return ferror(stdout) ? 1 : 0;
         }
         fputs(",\"history\":[", stdout);
@@ -1007,7 +1427,9 @@ static int print_diagnostics(const struct component_status *status,
                    samples[i].valid ? "true" : "false",
                    samples[i].emergency ? "true" : "false");
         }
-        fputs("]}}\n", stdout);
+        fputs("]},\"maccontrold\":", stdout);
+        print_platform_component_json(platform);
+        fputs("}\n", stdout);
     } else {
         printf("macfand version %s (API %s)\nStatus: %s\n",
                status->daemon_version, status->api_version, status->status);
@@ -1024,6 +1446,7 @@ static int print_diagnostics(const struct component_status *status,
                 printf("%s\n", samples[i].emergency ? " (emergency)" : "");
             }
         }
+        print_platform_command("diagnostics", platform, false);
     }
     return ferror(stdout) ? 1 : 0;
 }
@@ -1091,15 +1514,6 @@ static int reload_configuration(void)
 
 static bool reserved_component(const char *command, const char **service)
 {
-    static const char *platform[] = {
-        "gpu", "power", "battery", "display", "keyboard"
-    };
-    for (size_t i = 0; i < sizeof(platform) / sizeof(platform[0]); i++) {
-        if (!strcmp(command, platform[i])) {
-            *service = "maccontrold";
-            return true;
-        }
-    }
     if (!strcmp(command, "overview")) {
         *service = "mac-overview";
         return true;
@@ -1107,7 +1521,8 @@ static bool reserved_component(const char *command, const char **service)
     return false;
 }
 
-static int print_json(const struct component_status *status)
+static int print_json(const struct component_status *status,
+                      const struct platform_status *platform)
 {
     struct timespec now;
     if (clock_gettime(CLOCK_MONOTONIC, &now) < 0 || now.tv_sec < 0 || now.tv_nsec < 0) {
@@ -1146,26 +1561,30 @@ static int print_json(const struct component_status *status)
                   stdout) == EOF || json_string(stdout, status->error_name) < 0 ||
             fputs(",\"message\":", stdout) == EOF ||
             json_string(stdout, status->error_message) < 0 ||
-            fputs("}},\"maccontrold\":{\"availability\":\"unavailable\",\"daemon_version\":null,\"api_major\":null,\"observed_monotonic_usec\":null,\"capabilities\":[],\"error\":{\"name\":\"org.freedesktop.DBus.Error.ServiceUnknown\",\"message\":\"maccontrold service is not implemented in this build\"}}}}\n", stdout) == EOF)
+            fputs("}},\"maccontrold\":", stdout) == EOF)
             return 1;
+        print_platform_component_json(platform);
+        fputs("}}\n", stdout);
         return ferror(stdout) ? 1 : 0;
     }
-    if (fputs(",\"maccontrold\":{\"availability\":\"unavailable\",\"daemon_version\":null,\"api_major\":null,\"observed_monotonic_usec\":null,\"capabilities\":[],\"error\":{\"name\":\"org.freedesktop.DBus.Error.ServiceUnknown\",\"message\":\"maccontrold service is not implemented in this build\"}}}}\n", stdout) == EOF)
-        return 1;
+    fputs(",\"maccontrold\":", stdout);
+    print_platform_component_json(platform);
+    fputs("}}\n", stdout);
     return 0;
 }
 
-static int print_human(const struct component_status *status)
+static int print_human(const struct component_status *status,
+                       const struct platform_status *platform)
 {
     if (!status->available) {
         printf("macfand: unavailable\nError: %s: %s\n", status->error_name,
                status->error_message);
-        puts("maccontrold: unavailable (service is not implemented in this build)");
+        print_platform_command("status", platform, false);
         return 0;
     }
     printf("macfand: available (version %s, API %s)\n", status->daemon_version,
            status->api_version);
-    puts("maccontrold: unavailable (service is not implemented in this build)");
+    print_platform_command("status", platform, false);
     printf("Observation time: ");
     if (status->observed_time_valid)
         printf("monotonic %" PRIu64 " usec\n", status->observed_monotonic_usec);
@@ -1183,6 +1602,7 @@ static void usage(FILE *out)
     fputs("Usage: macctl status [--json]\n"
           "       macctl info [--json]\n"
           "       macctl sensors [--json]\n"
+          "       macctl gpu|power|battery|display|keyboard|cpu [--json]\n"
           "       macctl fan status [--json]\n"
           "       macctl fan profiles [--json]\n"
           "       macctl fan profile NAME\n"
@@ -1206,6 +1626,29 @@ int main(int argc, char **argv)
     if (argc == 2 && !strcmp(argv[1], "--version")) {
         puts("macctl " MACCTL_VERSION);
         return 0;
+    }
+    if (argc >= 2 && (!strcmp(argv[1], "gpu") || !strcmp(argv[1], "power") ||
+        !strcmp(argv[1], "battery") || !strcmp(argv[1], "display") ||
+        !strcmp(argv[1], "keyboard") || !strcmp(argv[1], "cpu"))) {
+        bool platform_json = false;
+        if (argc == 3 && !strcmp(argv[2], "--json")) {
+            platform_json = true;
+        } else if (argc == 3 && !strcmp(argv[2], "status")) {
+            platform_json = false;
+        } else if (argc == 4 && !strcmp(argv[2], "status") &&
+                   !strcmp(argv[3], "--json")) {
+            platform_json = true;
+        } else if (argc != 2) {
+            usage(stderr);
+            return 2;
+        }
+        size_t method_count = 0U;
+        const char *const *methods = platform_methods_for(argv[1], &method_count);
+        struct platform_status platform = {0};
+        (void)collect_platform_status(&platform, methods, method_count);
+        int result = print_platform_command(argv[1], &platform, platform_json);
+        platform_status_free(&platform);
+        return result;
     }
     if (argc >= 2) {
         const char *service = NULL;
@@ -1280,19 +1723,33 @@ int main(int argc, char **argv)
     }
     if (diagnostics_command) {
         struct component_status status = {0};
+        struct platform_status platform = {0};
         struct thermal_sample samples[60] = {0};
         size_t count = 0;
         char error_name[ERROR_MAX] = {0};
         char error_message[ERROR_MAX] = {0};
         collect_status(&status);
+        size_t method_count = 0U;
+        const char *const *methods = platform_methods_for("diagnostics",
+                                                            &method_count);
+        (void)collect_platform_status(&platform, methods, method_count);
         if (status.available)
             collect_history(samples, &count, error_name, sizeof(error_name),
                             error_message, sizeof(error_message));
-        return print_diagnostics(&status, samples, count, error_name,
-                                 error_message, json);
+        int result = print_diagnostics(&status, &platform, samples, count,
+                                       error_name, error_message, json);
+        platform_status_free(&platform);
+        return result;
     }
 
     struct component_status status = {0};
+    struct platform_status platform = {0};
     collect_status(&status);
-    return json ? print_json(&status) : print_human(&status);
+    size_t method_count = 0U;
+    const char *const *methods = platform_methods_for(argv[1], &method_count);
+    (void)collect_platform_status(&platform, methods, method_count);
+    int result = json ? print_json(&status, &platform)
+                      : print_human(&status, &platform);
+    platform_status_free(&platform);
+    return result;
 }
