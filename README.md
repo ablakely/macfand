@@ -18,8 +18,8 @@ See the [safety and failure-mode behavior](docs/safety-failure-modes.md), [D-Bus
 ### Building from source
     make
     sudo make install
-    
-    sudo systemctl enable --now macfand
+
+Installation leaves the service inactive and preserves an existing `/etc/macfand.conf`. This development branch is not physically qualified. Do not start macfand alongside another fan controller. Review the [physical qualification procedure](docs/physical-qualification.md) and obtain separate authorization before any physical fan-control run.
 
 ## Compatibility
 

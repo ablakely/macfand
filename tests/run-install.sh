@@ -6,12 +6,23 @@ trap 'rm -rf "$tmp"' EXIT HUP INT TERM
 
 make clean
 make -j2
-make DESTDIR="$tmp/root" install
+make DESTDIR="$tmp/root" install > "$tmp/install.log"
 root="$tmp/root"
+grep -q 'service was installed but not enabled or started' "$tmp/install.log"
+if grep -q 'enable --now macfand' "$tmp/install.log"; then
+    echo 'installer must not recommend immediate service activation' >&2
+    exit 1
+fi
 [ -x "$root/usr/bin/macfand" ]
 [ -f "$root/etc/macfand.conf" ]
+printf '\n# owner-maintained upgrade sentinel\n' >> "$root/etc/macfand.conf"
+make DESTDIR="$root" install > "$tmp/upgrade.log"
+grep -q 'Preserving existing /etc/macfand.conf' "$tmp/upgrade.log"
+grep -q 'owner-maintained upgrade sentinel' "$root/etc/macfand.conf"
 [ -f "$root/usr/share/macfand/machines/macpro5,1.conf" ]
 [ -f "$root/usr/lib/systemd/system/macfand.service" ]
+[ -f "$root/usr/share/doc/macfand/docs/physical-qualification.md" ]
+[ -f "$root/usr/share/doc/macfand/docs/safety-failure-modes.md" ]
 [ -f "$root/usr/share/polkit-1/actions/org.maccontrol.macfand.policy" ]
 [ -f "$root/usr/share/dbus-1/system.d/org.maccontrol.Macfand1.conf" ]
 bus_policy="$root/usr/share/dbus-1/system.d/org.maccontrol.Macfand1.conf"
@@ -55,6 +66,7 @@ make DESTDIR="$tmp/root" uninstall
 [ ! -e "$root/usr/lib/systemd/system/macfand.service" ]
 [ ! -e "$root/usr/share/polkit-1/actions/org.maccontrol.macfand.policy" ]
 [ ! -e "$root/usr/share/dbus-1/system.d/org.maccontrol.Macfand1.conf" ]
+[ ! -e "$root/usr/share/doc/macfand/docs/physical-qualification.md" ]
 # Configuration and model profiles are deliberately preserved on uninstall.
 [ -f "$root/etc/macfand.conf" ]
 [ -f "$root/usr/share/macfand/machines/macpro5,1.conf" ]

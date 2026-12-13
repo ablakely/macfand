@@ -9,6 +9,7 @@
 VERSION = 1.1.0b
 PREFIX = /usr
 MANPREFIX = $(PREFIX)/share/man
+DOCDIR = $(PREFIX)/share/doc/macfand
 CC = gcc
 CFLAGS ?= -g3 -std=gnu99 -Wall -Wextra
 CPPFLAGS += -Iinclude
@@ -56,10 +57,12 @@ install:
 	cp macfand.1 $(DESTDIR)$(MANPREFIX)/man1/macfand.1
 	chmod 644 $(DESTDIR)$(MANPREFIX)/man1/macfand.1
 	mkdir -p $(DESTDIR)$(ETC_DIR)
-	sed 's!/usr/share/macfand/machines!$(MACHINES_DIR)!' macfand.conf > $(DESTDIR)$(ETC_DIR)/macfand.conf
-	chmod 644 $(DESTDIR)$(ETC_DIR)/macfand.conf
+	if [ ! -e "$(DESTDIR)$(ETC_DIR)/macfand.conf" ] && [ ! -L "$(DESTDIR)$(ETC_DIR)/macfand.conf" ]; then sed 's!/usr/share/macfand/machines!$(MACHINES_DIR)!' macfand.conf > "$(DESTDIR)$(ETC_DIR)/macfand.conf"; chmod 644 "$(DESTDIR)$(ETC_DIR)/macfand.conf"; else echo "Preserving existing $(ETC_DIR)/macfand.conf"; fi
 	mkdir -p $(DESTDIR)$(MACHINES_DIR)
 	cp -a machines/* $(DESTDIR)$(MACHINES_DIR)
+	mkdir -p $(DESTDIR)$(DOCDIR)/docs
+	install -m 644 README.md ROADMAP.md LICENSE $(DESTDIR)$(DOCDIR)/
+	for doc in docs/*.md; do install -m 644 "$$doc" $(DESTDIR)$(DOCDIR)/docs/; done
 	#cp macfand.service /usr/lib/systemd/system
 	mkdir -p $(DESTDIR)$(PREFIX)/lib/systemd/system
 	PREFIX=$(PREFIX) sh macfand.service.gen > $(DESTDIR)$(PREFIX)/lib/systemd/system/macfand.service
@@ -72,8 +75,8 @@ install:
 	@echo "Config file location: /etc/macfand.conf"
 	@echo "Profiles installed to: $(MACHINES_DIR)"
 	@echo " "
-	@echo "Be sure to enable macfand with systemd to run on startup. This can be done with:"
-	@echo "   sudo systemctl enable --now macfand"
+	@echo "The macfand service was installed but not enabled or started."
+	@echo "Review $(DOCDIR)/docs/physical-qualification.md before any hardware activation."
 
 uninstall:
 	rm -f $(DESTDIR)$(PREFIX)/bin/macfand
@@ -81,5 +84,7 @@ uninstall:
 	rm -f $(DESTDIR)$(PREFIX)/lib/systemd/system/macfand.service
 	rm -f $(DESTDIR)$(PREFIX)/share/polkit-1/actions/org.maccontrol.macfand.policy
 	rm -f $(DESTDIR)$(PREFIX)/share/dbus-1/system.d/org.maccontrol.Macfand1.conf
+	rm -f $(DESTDIR)$(DOCDIR)/README.md $(DESTDIR)$(DOCDIR)/ROADMAP.md $(DESTDIR)$(DOCDIR)/LICENSE
+	rm -f $(DESTDIR)$(DOCDIR)/docs/*.md
 
 .PHONY: all clean install uninstall
