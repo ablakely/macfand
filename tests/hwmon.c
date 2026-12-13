@@ -360,6 +360,13 @@ int main(int argc, char **argv)
     calc_fan(&smc, cfg);
     assert(smc.fans[0].speed == 6000);
     assert(smc.emergency);
+    smc.profile = MACFAND_PROFILE_APPLE_AUTOMATIC;
+    int target_before_automatic_emergency = get(smc.fans[0].out_path);
+    calc_fan(&smc, cfg);
+    assert(smc.emergency && smc.fans[0].speed == 6000);
+    assert(!smc.fans[0].manual_owned && get(smc.fans[0].manual_path) == expected_auto_mode);
+    assert(get(smc.fans[0].out_path) == target_before_automatic_emergency);
+    smc.profile = MACFAND_PROFILE_CONFIGURED;
     cfg.temp_hysteresis = 3;
     put(argv[1], "temp1_input", "84000\n");
     put(argv[1], "temp3_input", "84000\n");
