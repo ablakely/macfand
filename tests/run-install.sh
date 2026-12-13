@@ -77,10 +77,17 @@ make DESTDIR="$tmp/root" uninstall
 # action for an interface that was not compiled into the daemon.
 make clean
 make WITH_DBUS=0
+mkdir -p "$tmp/no-dbus/etc"
+printf 'owner-managed symlink target\n' > "$tmp/no-dbus/custom-config"
+ln -s "$tmp/no-dbus/custom-config" "$tmp/no-dbus/etc/macfand.conf"
 make WITH_DBUS=0 DESTDIR="$tmp/no-dbus" install
 [ -x "$tmp/no-dbus/usr/bin/macfand" ]
+[ -L "$tmp/no-dbus/etc/macfand.conf" ]
+grep -q 'owner-managed symlink target' "$tmp/no-dbus/custom-config"
 [ -f "$tmp/no-dbus/usr/lib/systemd/system/macfand.service" ]
 [ ! -e "$tmp/no-dbus/usr/share/polkit-1/actions/org.maccontrol.macfand.policy" ]
 [ ! -e "$tmp/no-dbus/usr/share/dbus-1/system.d/org.maccontrol.Macfand1.conf" ]
 make WITH_DBUS=0 DESTDIR="$tmp/no-dbus" uninstall
+[ -L "$tmp/no-dbus/etc/macfand.conf" ]
+[ -f "$tmp/no-dbus/custom-config" ]
 echo 'staged install/uninstall tests PASS'
