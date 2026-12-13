@@ -2,7 +2,7 @@
 
 ## Current checkpoint
 
-Branch: `dev-applesmc-hwmon-safety`; latest pushed checkpoint `007dd5c` refreshes the open crash-issue audit. The current worktree makes `GetVersion` use the Makefile's `VERSION` value and asserts that equality in private-bus tests. The CI workflow change at `fcd254d` is pushed, but GitHub has not reported a workflow run for it. Earlier published work includes the system-bus policy and strict private-bus test, PolicyKit request-identity checks, unique D-Bus capability IDs, the gated future `macsmc_hwmon` plan, external hwmon and power-supply providers, and PR #20 evidence boundaries. All hardware mutation qualification is synthetic; no physical fan control has been used. `master` is unchanged.
+Branch: `dev-applesmc-hwmon-safety`; latest pushed checkpoint `d7d37a5` ties `GetVersion` to the Makefile release version. The CI workflow change at `fcd254d` is pushed, but GitHub has not reported a workflow run for it. Earlier published work includes the system-bus policy and strict private-bus test, PolicyKit request-identity checks, unique D-Bus capability IDs, the gated future `macsmc_hwmon` plan, external hwmon and power-supply providers, and PR #20 evidence boundaries. All hardware mutation qualification is synthetic; no physical fan control has been used. `master` is unchanged.
 
 `GetVersion` now derives its daemon version string from Makefile `VERSION`; the private-bus assertion compares the reply to that same compiled value. Normal and ASan/UBSan D-Bus suites, the full regression suite, and D-Bus/no-D-Bus GCC `-Werror -fanalyzer` builds pass. This removes a packaging/API version drift point without changing API major 1.
 
@@ -138,22 +138,21 @@ The open #14 report was fetched on 2026-12-12 and reproduced in a synthetic pars
 
 ## Phase 1: macfand safety and qualification
 
-- Audit allocation, config validation/reload, model profile selection, bounds, sensor freshness/disappearance, partial writes, shutdown and service lifecycle.
-- Expand synthetic hwmon fixtures and failure injection. Add warning-clean, sanitizer, and static-analysis runs where available.
-- Verify legacy `fanN_output`/`fanN_manual` and modern `fanN_target`/`pwmN_enable` semantics by attributes and driver source, not kernel version.
-- Keep `macsmc_hwmon` as a separate unsupported backend until its upstream semantics, synthetic ownership/rollback cases, and model-specific physical qualification gate in [maccontrol-integration.md](docs/maccontrol-integration.md#future-macsmc_hwmon-fan-backend-boundary) are met.
-- Discovery and sensor-scan failures propagate to common cleanup. The control and applesmc backends contain no process-level `exit()`/`abort()` paths; daemon signal handling uses `sigaction()` and signal-safe flags, with synthetic tests for interrupted bus waits, orderly SIGTERM restoration, HUP reload, competing-controller refusal, and restoration failure. SIGKILL, kernel panic, and power loss cannot run cleanup handlers; post-crash firmware behavior still requires physical qualification. The broader lifecycle audit is covered by the tests and limitations recorded above, but actual hardware restoration has not been qualified.
-- Validate fan bounds from hardware; never guess limits.
-- Keep emergency policy explicit: maximum cooling only when the control path and bounds are validated; otherwise return to firmware control where possible.
-- Physical qualification remains blocked pending a separate procedure and explicit activation authorization.
+**Software audit status:** allocation/config/profile bounds and reload; sensor/fan discovery; device identity changes; mode/target failures and partial acquisition; controlled shutdown; signal handling; competing-controller detection; and legacy/modern applesmc mode semantics have synthetic tests. GCC warning-clean `-fanalyzer` and ASan/UBSan qualification are available and pass for the exercised suites. Issue #4/#9 profile crash paths have regression coverage.
+
+**Hardware gate remains open:** per-model fan bounds, temperature meaning, emergency thresholds, real thermal response, and restoration behavior require the reviewed [physical qualification procedure](docs/physical-qualification.md) and separate activation authorization. Keep `macsmc_hwmon` unsupported until its distinct backend gate in [maccontrol-integration.md](docs/maccontrol-integration.md#future-macsmc_hwmon-fan-backend-boundary) is met. SIGKILL, kernel panic, and power loss cannot run cleanup handlers.
 
 ## Phase 2: thermal policy
 
-Multiple sensor groups, independent fans, freshness/plausibility, interpolation, hysteresis, acceleration/deceleration limits, emergency override, per-model limits, profiles (Apple automatic, Quiet, Balanced, Performance, Maximum cooling), logging and history. Quiet must not override safety. Preserve firmware CPU/GPU thermal protections; do not wake runtime-suspended GPUs for monitoring.
+**Implemented and synthetically tested:** independent fan sensor groups and policies; applesmc labels, allowlisted CPU/GPU hwmon and configured power-supply temperatures; invalidity, plausibility, last-good freshness, device replacement and suspended-GPU no-read handling; curve interpolation; temperature hysteresis; ramp-up and ramp-down controls; emergency overrides; `apple-automatic`, Quiet, Balanced, Performance and Maximum cooling profiles; configurable log level and bounded in-memory thermal history. Quiet and ordinary rate limits cannot reduce emergency targets. Hardware values are discovered rather than guessed.
+
+**Still requires model qualification:** sensor identity/meaning, thresholds, physical fan response and actual safe bounds. Additional provider types and `macsmc_hwmon` support are not implied by the current whitelist. Firmware CPU/GPU thermal protection remains enabled, and runtime-suspended GPUs are not polled for temperature.
 
 ## Phase 3: macfand D-Bus
 
-Operational API: `org.maccontrol.Macfand1` at `/org/maccontrol/Macfand1`; version/status, capabilities, fan/sensor observations, profile discovery and validated profile selection. The daemon remains sole fan writer. The private suite validates signatures, duplicate ownership, malformed/unknown methods, allow/deny, caller disconnection, serial/concurrent traffic and service reconnect. The synthetic daemon qualifies bus unavailable at startup, recovery/restart, duplicate process ownership, and target progress under 8,000 calls. D-Bus dispatch is bounded; three-second target-progress bound is fixture-specific, not a worst-case guarantee. Polkit action XML is installed with the D-Bus build; no policy agent or physical authorization flow was exercised.
+**Implemented:** API major 1 service `org.maccontrol.Macfand1`, package-versioned GetVersion, cached status/capabilities/fan/sensor/history/profile methods, transition/fault events, validated Polkit-authorized profile/reload requests, standard system-bus and Polkit policy installation, bounded dispatch/reconnect, and an optional `WITH_DBUS=0` build. The daemon remains the sole fan writer. Private tests cover strict default-deny bus routing, registration and duplicate ownership, signatures, malformed/unknown methods, authorization subject/action and allow/deny/timeout, caller disconnect, saturated requests, concurrent traffic, reconnect, and cooling-deadline progress. The synthetic three-second progress bound is not a worst-case guarantee.
+
+**Remaining API qualification:** no real desktop Polkit authorization agent or production system bus has been exercised. Durable config mutation is intentionally not exposed; profile selection remains volatile. D-Bus loss does not stop the cooling loop.
 
 ## Phase 4: MacControl integration
 
@@ -190,7 +189,9 @@ i3 IPC workspace map preserving tiling layouts, selection/search/drag, hidden-wo
 
 ## Phase 8: packaging
 
-Preserve `macfand-git`; audit PKGBUILD backup behavior, standard `/usr` paths, service lifecycle, config/profile ownership and upgrades. Plan independent packages `macfand`, `maccontrold`, `macctl`, `mac-applet`, `mac-overview`, `linux-crackbook`, and headers. Future signed Arch repositories must remain optional; macfand builds on standard Linux. Debian and other distro packaging follow later.
+**Current macfand packaging:** AUR PKGBUILD preserves `/etc/macfand.conf`, installs profiles/docs in standard `/usr` paths, generates and validates the foreground systemd service, installs system-bus and Polkit policy only with D-Bus support, and has staged install/uninstall tests. macfand is never enabled or started by packaging. CI builds D-Bus and standalone configurations and runs synthetic tests; AUR staging is tested when `makepkg` exists.
+
+**Future packages:** `maccontrold`, `macctl`, `mac-applet`, `mac-overview`, `linux-crackbook`, and headers remain documented plans. Signed Arch stable/candidate repositories remain optional and uncreated; macfand builds independently on standard Linux. Debian and other distribution packaging follows later.
 
 ## Next tasks
 
