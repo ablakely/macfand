@@ -10,6 +10,7 @@ VERSION = 1.1.0b
 PREFIX = /usr
 MANPREFIX = $(PREFIX)/share/man
 DOCDIR = $(PREFIX)/share/doc/macfand
+LICENSEDIR = $(PREFIX)/share/licenses/macfand
 CC = gcc
 CFLAGS ?= -g3 -std=gnu99 -Wall -Wextra
 CPPFLAGS += -Iinclude
@@ -61,8 +62,10 @@ install:
 	mkdir -p $(DESTDIR)$(MACHINES_DIR)
 	cp -a machines/* $(DESTDIR)$(MACHINES_DIR)
 	mkdir -p $(DESTDIR)$(DOCDIR)/docs
-	install -m 644 README.md ROADMAP.md LICENSE $(DESTDIR)$(DOCDIR)/
+	install -m 644 README.md ROADMAP.md $(DESTDIR)$(DOCDIR)/
 	for doc in docs/*.md; do install -m 644 "$$doc" $(DESTDIR)$(DOCDIR)/docs/; done
+	mkdir -p $(DESTDIR)$(LICENSEDIR)
+	install -m 644 LICENSE $(DESTDIR)$(LICENSEDIR)/
 	#cp macfand.service /usr/lib/systemd/system
 	mkdir -p $(DESTDIR)$(PREFIX)/lib/systemd/system
 	PREFIX=$(PREFIX) sh macfand.service.gen > $(DESTDIR)$(PREFIX)/lib/systemd/system/macfand.service
@@ -84,7 +87,8 @@ uninstall:
 	rm -f $(DESTDIR)$(PREFIX)/lib/systemd/system/macfand.service
 	rm -f $(DESTDIR)$(PREFIX)/share/polkit-1/actions/org.maccontrol.macfand.policy
 	rm -f $(DESTDIR)$(PREFIX)/share/dbus-1/system.d/org.maccontrol.Macfand1.conf
-	rm -f $(DESTDIR)$(DOCDIR)/README.md $(DESTDIR)$(DOCDIR)/ROADMAP.md $(DESTDIR)$(DOCDIR)/LICENSE
+	rm -f $(DESTDIR)$(DOCDIR)/README.md $(DESTDIR)$(DOCDIR)/ROADMAP.md
 	rm -f $(DESTDIR)$(DOCDIR)/docs/*.md
+	rm -f $(DESTDIR)$(LICENSEDIR)/LICENSE
 
 .PHONY: all clean install uninstall
