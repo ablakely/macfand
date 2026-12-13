@@ -20,6 +20,7 @@
 #define CAPABILITY_MAX 64
 #define CAPABILITY_COUNT_MAX 128
 #define SENSOR_COUNT_MAX 256
+#define FAN_COUNT_MAX 32
 #ifndef MACCTL_VERSION
 #define MACCTL_VERSION "unknown"
 #endif
@@ -43,6 +44,17 @@ struct sensor_reading {
     double celsius;
     bool valid;
     uint64_t age_usec;
+};
+
+struct fan_reading {
+    int id;
+    int requested_rpm;
+    int actual_rpm;
+    int minimum_rpm;
+    int maximum_rpm;
+    bool rpm_valid;
+    bool controlled;
+    uint64_t rpm_age_usec;
 };
 
 static int json_string(FILE *out, const char *value)
@@ -317,6 +329,172 @@ static int print_sensors(const struct sensor_reading *sensors, size_t count,
     return ferror(stdout) ? 1 : 0;
 }
 
+static void set_error(char *name, size_t name_size, char *message,
+                      size_t message_size, const char *error_name,
+                      const char *error_message)
+{
+    snprintf(name, name_size, "%s", error_name);
+    snprintf(message, message_size, "%s", error_message);
+}
+
+static int read_fan_rows(sd_bus_message *reply, struct fan_reading *fans,
+                         size_t *count, bool telemetry, char *error_name,
+                         size_t error_name_size, char *error_message,
+                         size_t error_message_size)
+{
+    const char *array_type = telemetry ? "(iibt)" : "(iiiiibb)";
+    int r = sd_bus_message_enter_container(reply, 'a', array_type);
+    if (r <= 0) {
+        set_error(error_name, error_name_size, error_message, error_message_size,
+                  "org.maccontrol.Macfand1.Error.InvalidReply",
+                  "fan method returned an invalid response");
+        return -1;
+    }
+    while ((r = sd_bus_message_enter_container(reply, 'r',
+                                                telemetry ? "iibt" : "iiiiibb")) > 0) {
+        int id, requested = 0, rpm = 0, minimum = 0, maximum = 0;
+        int valid = 0, controlled = 0;
+        uint64_t age = UINT64_MAX;
+        if (telemetry)
+            r = sd_bus_message_read(reply, "iibt", &id, &rpm, &valid, &age);
+        else
+            r = sd_bus_message_read(reply, "iiiiibb", &id, &requested, &rpm,
+                                    &minimum, &maximum, &valid, &controlled);
+        if (r <= 0 || (valid != 0 && valid != 1) ||
+            (!telemetry && controlled != 0 && controlled != 1)) {
+            set_error(error_name, error_name_size, error_message, error_message_size,
+                      "org.maccontrol.Macfand1.Error.InvalidReply",
+                      "fan method returned a malformed row");
+            return -1;
+        }
+        size_t index = 0;
+        while (index < *count && fans[index].id != id) index++;
+        if (index == *count) {
+            if (telemetry) {
+                set_error(error_name, error_name_size, error_message, error_message_size,
+                          "org.maccontrol.Macfand1.Error.InvalidReply",
+                          "fan telemetry contains an unknown fan ID");
+                return -1;
+            }
+            if (*count >= FAN_COUNT_MAX) {
+                set_error(error_name, error_name_size, error_message, error_message_size,
+                          "org.maccontrol.Macfand1.Error.InvalidReply",
+                          "fan response exceeds client limits");
+                return -1;
+            }
+            fans[index].id = id;
+            (*count)++;
+        } else if (!telemetry) {
+            set_error(error_name, error_name_size, error_message, error_message_size,
+                      "org.maccontrol.Macfand1.Error.InvalidReply",
+                      "fan list contains a duplicate fan ID");
+            return -1;
+        }
+        if (telemetry) {
+            fans[index].actual_rpm = rpm;
+            fans[index].rpm_valid = valid;
+            fans[index].rpm_age_usec = age;
+        } else {
+            fans[index].requested_rpm = requested;
+            fans[index].actual_rpm = rpm;
+            fans[index].minimum_rpm = minimum;
+            fans[index].maximum_rpm = maximum;
+            fans[index].rpm_valid = valid;
+            fans[index].controlled = controlled;
+        }
+        r = sd_bus_message_exit_container(reply);
+        if (r < 0) return -1;
+    }
+    if (r < 0 || sd_bus_message_exit_container(reply) < 0) {
+        set_error(error_name, error_name_size, error_message, error_message_size,
+                  "org.maccontrol.Macfand1.Error.InvalidReply",
+                  "fan method response could not be decoded");
+        return -1;
+    }
+    return 0;
+}
+
+static int collect_fans(struct fan_reading *fans, size_t *count,
+                        char *error_name, size_t error_name_size,
+                        char *error_message, size_t error_message_size)
+{
+    sd_bus *bus = NULL;
+    sd_bus_error error = SD_BUS_ERROR_NULL;
+    sd_bus_message *reply = NULL;
+    int r = open_system_bus(&bus);
+    if (r < 0) {
+        set_error(error_name, error_name_size, error_message, error_message_size,
+                  "org.freedesktop.DBus.Error.NoServer", strerror(-r));
+        return 0;
+    }
+    const char *methods[] = {"GetFans", "GetFanTelemetry"};
+    for (size_t i = 0; i < sizeof(methods) / sizeof(methods[0]); i++) {
+        r = call_method(bus, methods[i], &reply, &error);
+        if (r < 0) {
+            set_error(error_name, error_name_size, error_message, error_message_size,
+                      error.name ? error.name : "org.freedesktop.DBus.Error.Failed",
+                      error.message ? error.message : "fan query failed");
+            goto done;
+        }
+        if (read_fan_rows(reply, fans, count, i == 1, error_name, error_name_size,
+                          error_message, error_message_size) < 0) goto done;
+        sd_bus_message_unref(reply);
+        reply = NULL;
+        sd_bus_error_free(&error);
+    }
+done:
+    sd_bus_message_unref(reply);
+    sd_bus_error_free(&error);
+    sd_bus_unref(bus);
+    return 0;
+}
+
+static int print_fans(const struct fan_reading *fans, size_t count,
+                      const char *error_name, const char *error_message, bool json)
+{
+    if (error_name[0]) {
+        if (json) {
+            fputs("{\"schema_version\":1,\"fans\":null,\"error\":{\"name\":", stdout);
+            json_string(stdout, error_name);
+            fputs(",\"message\":", stdout);
+            json_string(stdout, error_message);
+            fputs("}}\n", stdout);
+        } else printf("Fans unavailable: %s: %s\n", error_name, error_message);
+        return ferror(stdout) ? 1 : 0;
+    }
+    if (json) {
+        fputs("{\"schema_version\":1,\"fans\":[", stdout);
+        for (size_t i = 0; i < count; i++) {
+            const struct fan_reading *fan = &fans[i];
+            if (i) putchar(',');
+            printf("{\"id\":%d,\"requested_rpm\":%d,\"actual_rpm\":",
+                   fan->id, fan->requested_rpm);
+            if (fan->rpm_valid) printf("%d", fan->actual_rpm);
+            else fputs("null", stdout);
+            printf(",\"minimum_rpm\":%d,\"maximum_rpm\":%d,\"rpm_valid\":%s,\"manual_control\":%s,\"rpm_age_usec\":",
+                   fan->minimum_rpm, fan->maximum_rpm, fan->rpm_valid ? "true" : "false",
+                   fan->controlled ? "true" : "false");
+            if (fan->rpm_age_usec == UINT64_MAX) fputs("null", stdout);
+            else printf("%" PRIu64, fan->rpm_age_usec);
+            putchar('}');
+        }
+        fputs("]}\n", stdout);
+    } else {
+        if (!count) puts("No controllable fans were reported.");
+        for (size_t i = 0; i < count; i++) {
+            const struct fan_reading *fan = &fans[i];
+            printf("Fan %d: requested %d RPM, ", fan->id, fan->requested_rpm);
+            if (fan->rpm_valid) printf("actual %d RPM", fan->actual_rpm);
+            else printf("actual RPM unavailable");
+            printf(" (limits %d-%d RPM, %s, ", fan->minimum_rpm, fan->maximum_rpm,
+                   fan->controlled ? "manual control owned" : "firmware control");
+            if (fan->rpm_age_usec == UINT64_MAX) puts("age unavailable)");
+            else printf("age %" PRIu64 " usec)\n", fan->rpm_age_usec);
+        }
+    }
+    return ferror(stdout) ? 1 : 0;
+}
+
 static int print_json(const struct component_status *status)
 {
     struct timespec now;
@@ -393,6 +571,7 @@ static void usage(FILE *out)
     fputs("Usage: macctl status [--json]\n"
           "       macctl info [--json]\n"
           "       macctl sensors [--json]\n"
+          "       macctl fan status [--json]\n"
           "       macctl --help\n"
           "       macctl --version\n", out);
 }
@@ -401,6 +580,7 @@ int main(int argc, char **argv)
 {
     bool json = false;
     bool sensors_command = false;
+    bool fans_command = false;
     if (argc == 2 && !strcmp(argv[1], "--help")) {
         usage(stdout);
         return 0;
@@ -409,14 +589,22 @@ int main(int argc, char **argv)
         puts("macctl " MACCTL_VERSION);
         return 0;
     }
-    if ((argc < 2 || argc > 3) ||
-        (strcmp(argv[1], "status") && strcmp(argv[1], "info") &&
-         strcmp(argv[1], "sensors")) ||
-        (argc == 3 && strcmp(argv[2], "--json"))) {
+    if (argc >= 3 && !strcmp(argv[1], "fan") && !strcmp(argv[2], "status")) {
+        if (argc > 4 || (argc == 4 && strcmp(argv[3], "--json"))) {
+            usage(stderr);
+            return 2;
+        }
+        fans_command = true;
+        json = argc == 4;
+    } else if ((argc < 2 || argc > 3) ||
+               (strcmp(argv[1], "status") && strcmp(argv[1], "info") &&
+                strcmp(argv[1], "sensors")) ||
+               (argc == 3 && strcmp(argv[2], "--json"))) {
         usage(stderr);
         return 2;
+    } else {
+        json = argc == 3;
     }
-    json = argc == 3;
     sensors_command = !strcmp(argv[1], "sensors");
 
     if (sensors_command) {
@@ -427,6 +615,15 @@ int main(int argc, char **argv)
         collect_sensors(sensors, &count, error_name, sizeof(error_name),
                         error_message, sizeof(error_message));
         return print_sensors(sensors, count, error_name, error_message, json);
+    }
+    if (fans_command) {
+        struct fan_reading fans[FAN_COUNT_MAX] = {0};
+        size_t count = 0;
+        char error_name[ERROR_MAX] = {0};
+        char error_message[ERROR_MAX] = {0};
+        collect_fans(fans, &count, error_name, sizeof(error_name),
+                     error_message, sizeof(error_message));
+        return print_fans(fans, count, error_name, error_message, json);
     }
 
     struct component_status status = {0};

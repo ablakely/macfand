@@ -55,6 +55,26 @@ assert result["sensors"][1] == {
     "valid": False, "age_usec": None
 }
 PY
+    "$client" fan status > "$temp/fans.txt"
+    grep -q "Fan 1: requested 3200 RPM, actual 3180 RPM (limits 2000-6000 RPM, manual control owned, age 2000 usec)" "$temp/fans.txt"
+    grep -q "Fan 2: requested 2800 RPM, actual RPM unavailable (limits 1800-5500 RPM, manual control owned, age unavailable)" "$temp/fans.txt"
+    "$client" fan status --json > "$temp/fans.json"
+    python3 - "$temp/fans.json" <<PY
+import json, sys
+with open(sys.argv[1], encoding="utf-8") as stream:
+    result = json.load(stream)
+assert result["schema_version"] == 1
+assert result["fans"][0] == {
+    "id": 1, "requested_rpm": 3200, "actual_rpm": 3180,
+    "minimum_rpm": 2000, "maximum_rpm": 6000, "rpm_valid": True,
+    "manual_control": True, "rpm_age_usec": 2000
+}
+assert result["fans"][1] == {
+    "id": 2, "requested_rpm": 2800, "actual_rpm": None,
+    "minimum_rpm": 1800, "maximum_rpm": 5500, "rpm_valid": False,
+    "manual_control": True, "rpm_age_usec": None
+}
+PY
     python3 - "$temp/available.json" <<PY
 import json, sys
 with open(sys.argv[1], encoding="utf-8") as stream:
