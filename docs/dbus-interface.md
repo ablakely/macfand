@@ -9,6 +9,8 @@
 
 The interface is additive within an API major version. A future incompatible method/signature change requires a new major interface name. Clients must discover capabilities and handle unknown methods/properties. Status calls are unprivileged and read cached daemon observations; they do not perform sysfs reads in the method callback. `sensor.observation-age` advertises `GetStatus.observation_age_usec`.
 
+The packaged system-bus policy is `org.maccontrol.Macfand1.conf`, installed under `/usr/share/dbus-1/system.d/`. It permits only root to own the well-known name, permits ordinary clients to send method calls and receive signals, and relies on daemon-side Polkit checks for profile/reload mutations. It does not grant clients direct hardware access. Builds with `WITH_DBUS=0` do not install the bus policy or the Polkit action. A strict private-bus fixture defaults to denying method calls, includes the packaged policy, and successfully exercises the service API as an unprivileged client.
+
 ## Methods implemented
 
 | Method | Input | Output | Access |

@@ -13,6 +13,11 @@ root="$tmp/root"
 [ -f "$root/usr/share/macfand/machines/macpro5,1.conf" ]
 [ -f "$root/usr/lib/systemd/system/macfand.service" ]
 [ -f "$root/usr/share/polkit-1/actions/org.maccontrol.macfand.policy" ]
+[ -f "$root/usr/share/dbus-1/system.d/org.maccontrol.Macfand1.conf" ]
+bus_policy="$root/usr/share/dbus-1/system.d/org.maccontrol.Macfand1.conf"
+grep -Fq '<allow own="org.maccontrol.Macfand1"/>' "$bus_policy"
+grep -Fq '<allow send_destination="org.maccontrol.Macfand1" send_type="method_call"/>' "$bus_policy"
+grep -Fq '<allow receive_sender="org.maccontrol.Macfand1"/>' "$bus_policy"
 policy="$root/usr/share/polkit-1/actions/org.maccontrol.macfand.policy"
 grep -Fq '<action id="org.maccontrol.macfand.manage">' "$policy"
 grep -Fq '<allow_any>no</allow_any>' "$policy"
@@ -20,6 +25,7 @@ grep -Fq '<allow_inactive>auth_admin</allow_inactive>' "$policy"
 grep -Fq '<allow_active>auth_admin_keep</allow_active>' "$policy"
 if command -v xmllint >/dev/null 2>&1; then
     xmllint --noout --nonet "$policy"
+    xmllint --noout --nonet "$bus_policy"
 fi
 env -u PREFIX sh macfand.service.gen > "$tmp/default-prefix.service"
 grep -q '^ExecStart=/usr/bin/macfand -n -d$' "$tmp/default-prefix.service"
@@ -48,6 +54,7 @@ make DESTDIR="$tmp/root" uninstall
 [ ! -e "$root/usr/bin/macfand" ]
 [ ! -e "$root/usr/lib/systemd/system/macfand.service" ]
 [ ! -e "$root/usr/share/polkit-1/actions/org.maccontrol.macfand.policy" ]
+[ ! -e "$root/usr/share/dbus-1/system.d/org.maccontrol.Macfand1.conf" ]
 # Configuration and model profiles are deliberately preserved on uninstall.
 [ -f "$root/etc/macfand.conf" ]
 [ -f "$root/usr/share/macfand/machines/macpro5,1.conf" ]
@@ -60,5 +67,6 @@ make WITH_DBUS=0 DESTDIR="$tmp/no-dbus" install
 [ -x "$tmp/no-dbus/usr/bin/macfand" ]
 [ -f "$tmp/no-dbus/usr/lib/systemd/system/macfand.service" ]
 [ ! -e "$tmp/no-dbus/usr/share/polkit-1/actions/org.maccontrol.macfand.policy" ]
+[ ! -e "$tmp/no-dbus/usr/share/dbus-1/system.d/org.maccontrol.Macfand1.conf" ]
 make WITH_DBUS=0 DESTDIR="$tmp/no-dbus" uninstall
 echo 'staged install/uninstall tests PASS'

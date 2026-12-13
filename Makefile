@@ -19,9 +19,11 @@ CPPFLAGS += -DWITH_DBUS $(shell pkg-config --cflags libsystemd)
 LDLIBS += $(shell pkg-config --libs libsystemd)
 DBUS_SOURCE = src/dbus_api.c
 DBUS_POLICY = data/org.maccontrol.macfand.policy
+DBUS_CONFIG = data/org.maccontrol.Macfand1.conf
 else
 DBUS_SOURCE = src/dbus_stub.c
 DBUS_POLICY =
+DBUS_CONFIG =
 endif
 OBJ=build
 SRC=src
@@ -61,6 +63,7 @@ install:
 	mkdir -p $(DESTDIR)$(PREFIX)/lib/systemd/system
 	PREFIX=$(PREFIX) sh macfand.service.gen > $(DESTDIR)$(PREFIX)/lib/systemd/system/macfand.service
 	if [ -n "$(DBUS_POLICY)" ]; then mkdir -p $(DESTDIR)$(PREFIX)/share/polkit-1/actions; cp $(DBUS_POLICY) $(DESTDIR)$(PREFIX)/share/polkit-1/actions/; chmod 644 $(DESTDIR)$(PREFIX)/share/polkit-1/actions/org.maccontrol.macfand.policy; fi
+	if [ -n "$(DBUS_CONFIG)" ]; then mkdir -p $(DESTDIR)$(PREFIX)/share/dbus-1/system.d; cp $(DBUS_CONFIG) $(DESTDIR)$(PREFIX)/share/dbus-1/system.d/; chmod 644 $(DESTDIR)$(PREFIX)/share/dbus-1/system.d/org.maccontrol.Macfand1.conf; fi
 
 	@echo " "
 	@echo "Done!"
@@ -76,5 +79,6 @@ uninstall:
 	rm -f $(DESTDIR)$(MANPREFIX)/man1/macfand.1
 	rm -f $(DESTDIR)$(PREFIX)/lib/systemd/system/macfand.service
 	rm -f $(DESTDIR)$(PREFIX)/share/polkit-1/actions/org.maccontrol.macfand.policy
+	rm -f $(DESTDIR)$(PREFIX)/share/dbus-1/system.d/org.maccontrol.Macfand1.conf
 
 .PHONY: all clean install uninstall

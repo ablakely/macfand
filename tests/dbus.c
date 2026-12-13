@@ -250,7 +250,10 @@ int main(void)
     smc.history[0] = (struct thermal_sample){.timestamp_usec=10,.temperature_max=55.0f,.valid=true};
     smc.history[1] = (struct thermal_sample){.timestamp_usec=20,.temperature_max=NAN,.valid=false,.emergency=true};
     sd_bus *service = NULL, *duplicate = NULL, *client = NULL;
-    assert(macfand_bus_open(&service, &smc) >= 0);
+    int service_open_result = macfand_bus_open(&service, &smc);
+    if (service_open_result < 0)
+        fprintf(stderr, "macfand_bus_open failed: %s\n", strerror(-service_open_result));
+    assert(service_open_result >= 0);
     macfand_bus_publish_state(service, &smc); /* establish initial event baseline */
     server_bus = service;
     assert(sd_bus_add_object_vtable(server_bus, NULL, "/org/freedesktop/PolicyKit1/Authority",

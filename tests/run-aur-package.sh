@@ -24,6 +24,9 @@ bash -c 'source ./PKGBUILD; package'
 [ -f "$pkgdir/usr/share/doc/macfand-git/docs/maintenance.md" ]
 [ -f "$pkgdir/usr/share/man/man1/macfand.1" ]
 [ -f "$pkgdir/usr/share/polkit-1/actions/org.maccontrol.macfand.policy" ]
+[ -f "$pkgdir/usr/share/dbus-1/system.d/org.maccontrol.Macfand1.conf" ]
+grep -Fq '<allow own="org.maccontrol.Macfand1"/>' \
+    "$pkgdir/usr/share/dbus-1/system.d/org.maccontrol.Macfand1.conf"
 [ -f "$pkgdir/usr/lib/systemd/system/macfand.service" ]
 grep -q '^ExecStart=/usr/bin/macfand -n -d$' \
     "$pkgdir/usr/lib/systemd/system/macfand.service"

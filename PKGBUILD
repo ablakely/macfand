@@ -57,6 +57,8 @@ package() {
     install -Dm644 macfand.1 "$pkgdir/usr/share/man/man1/macfand.1"
     install -Dm644 data/org.maccontrol.macfand.policy \
         "$pkgdir/usr/share/polkit-1/actions/org.maccontrol.macfand.policy"
+    install -Dm644 data/org.maccontrol.Macfand1.conf \
+        "$pkgdir/usr/share/dbus-1/system.d/org.maccontrol.Macfand1.conf"
 
     # Generate the unit directly in the package root; do not leave generated
     # build artifacts in the source checkout.

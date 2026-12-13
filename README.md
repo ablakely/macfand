@@ -37,7 +37,7 @@ make clean
 make WITH_DBUS=0
 ```
 
-When built with D-Bus, read-only status remains available without Polkit. Profile changes require the installed Polkit action and an authorized request. macfand continues cooling if the system bus, Polkit, or a client is unavailable.
+When built with D-Bus, read-only status remains available without Polkit. The installed system-bus policy limits name ownership to root while allowing ordinary clients to call the service and receive its signals; macfand itself authorizes and validates all mutations through the installed Polkit action. Profile changes require an authorized request. macfand continues cooling if the system bus, Polkit, or a client is unavailable. A `WITH_DBUS=0` install omits both bus and Polkit policy files.
 
 ## Regression tests
 
