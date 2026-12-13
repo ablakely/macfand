@@ -130,6 +130,16 @@ PY
         exit 1
     fi
     grep -q "NotAuthorized" "$temp/reload-denied.err"
+    if "$client" gpu status > "$temp/gpu.out" 2> "$temp/gpu.err"; then
+        echo "unimplemented GPU namespace unexpectedly succeeded" >&2
+        exit 1
+    fi
+    grep -q "maccontrold is not implemented" "$temp/gpu.err"
+    if "$client" overview show > "$temp/overview.out" 2> "$temp/overview.err"; then
+        echo "unimplemented overview namespace unexpectedly succeeded" >&2
+        exit 1
+    fi
+    grep -q "mac-overview is not implemented" "$temp/overview.err"
     python3 - "$temp/available.json" <<PY
 import json, sys
 with open(sys.argv[1], encoding="utf-8") as stream:

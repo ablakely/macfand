@@ -1011,6 +1011,24 @@ static int reload_configuration(void)
     return ferror(stdout) ? 1 : 0;
 }
 
+static bool reserved_component(const char *command, const char **service)
+{
+    static const char *platform[] = {
+        "gpu", "power", "battery", "display", "keyboard"
+    };
+    for (size_t i = 0; i < sizeof(platform) / sizeof(platform[0]); i++) {
+        if (!strcmp(command, platform[i])) {
+            *service = "maccontrold";
+            return true;
+        }
+    }
+    if (!strcmp(command, "overview")) {
+        *service = "mac-overview";
+        return true;
+    }
+    return false;
+}
+
 static int print_json(const struct component_status *status)
 {
     struct timespec now;
@@ -1110,6 +1128,14 @@ int main(int argc, char **argv)
     if (argc == 2 && !strcmp(argv[1], "--version")) {
         puts("macctl " MACCTL_VERSION);
         return 0;
+    }
+    if (argc >= 2) {
+        const char *service = NULL;
+        if (reserved_component(argv[1], &service)) {
+            fprintf(stderr, "macctl: %s commands are unavailable; %s is not implemented\n",
+                    argv[1], service);
+            return 1;
+        }
     }
     if (argc >= 3 && !strcmp(argv[1], "fan") &&
         (!strcmp(argv[2], "status") || !strcmp(argv[2], "profiles") ||

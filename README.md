@@ -56,7 +56,7 @@ make macctl
 ./macctl fan reload
 ```
 
-The JSON responses use schema version 1 and represent unavailable sensors and fan RPM observations as `null` with separate validity fields. The current prototype queries macfand and reports maccontrold as not implemented. `make install-cli` installs the client separately; status inspection does not require sudo. Profile selection and reload requests are sent to macfand, which performs authorization and validation; the client does not write hardware controls directly. Reload output confirms only that macfand accepted and queued the request.
+The JSON responses use schema version 1 and represent unavailable sensors and fan RPM observations as `null` with separate validity fields. The current prototype queries macfand and reports maccontrold as not implemented. `make install-cli` installs the client separately; status inspection does not require sudo. Profile selection and reload requests are sent to macfand, which performs authorization and validation; the client does not write hardware controls directly. Reload output confirms only that macfand accepted and queued the request. Reserved `gpu`, `power`, `battery`, `display`, `keyboard`, and `overview` namespaces return explicit not-implemented errors while their owning services are unavailable.
 
 ## Regression tests
 
