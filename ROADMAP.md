@@ -175,6 +175,7 @@ Keep components modular:
 - `macctl`: unprivileged unified CLI communicating with responsible services, explicit unsupported-capability errors, human and versioned JSON output.
 - `mac-applet`: separate GTK app/repository; Xorg/i3, tray, HiDPI, capability-aware; no direct sysfs writes and never root.
 - `mac-overview`: separate optional userspace app/repository; i3 IPC, Xorg/Picom, Touchégg; previews/animations constrained by X11 and measured on Intel Iris Pro.
+- `mac-connect` / `mac-connectd`: optional companion-free-first iPhone connectivity, messaging and mirroring client/session service; see Phase 9.
 - `linux-crackbook`: separately maintained kernel project; do not modify or depend on it for ordinary macfand operation.
 
 Do not create remote repositories without owner authorization. Prepare bootstrap plans in this repository. Do not force Radeon runtime PM, alter GMUX/PCI power, or power off Radeon. Graphics policies are only exposed when supported. Prefer UPower, logind, switcheroo-control and standard kernel interfaces. Never write undocumented SMC keys.
@@ -203,6 +204,29 @@ The owner-provided [MacOverview repository](https://github.com/ablakely/mac-over
 **Current macfand packaging:** AUR PKGBUILD preserves `/etc/macfand.conf`, installs profiles/docs in standard `/usr` paths, generates and validates the foreground systemd service, installs system-bus and Polkit policy only with D-Bus support, and has staged install/uninstall tests. The Makefile install path now also preserves an existing regular configuration or symlink, retains it on uninstall, installs safety/qualification docs and the MIT license under standard `/usr/share` paths, and explicitly leaves the service inactive. Staged tests verify these upgrade and activation boundaries. CI builds D-Bus and standalone configurations and runs synthetic tests. AUR package file staging now runs on all test hosts; only `.SRCINFO` generation is skipped when Arch `makepkg` is unavailable.
 
 **Future packages:** `maccontrold`, `macctl`, `mac-applet`, `mac-overview`, `linux-crackbook`, and headers remain documented plans. Signed Arch stable/candidate repositories remain optional and uncreated; macfand builds independently on standard Linux. Debian and other distribution packaging follows later.
+
+## Phase 9: MacConnect — companion-free iPhone connectivity
+
+Owner-approved roadmap addition (2026-12-12). Develop `mac-connect` as an independent, optional MacControl component with a native GTK desktop client and a user-session `mac-connectd` service. No custom kernel, macOS server, mandatory iOS companion app, cloud relay, or stored Apple ID credentials. Support ordinary Linux computers as well as CrackBook. This is a planned workstream, not implementation or deployment authorization.
+
+**Existing baseline:** the owner successfully mirrored an iPhone to CrackBook with UxPlay on the local Wi-Fi network. The successful troubleshooting sequence used `uxplay -n CrackBook -nh -p -d`; the specific discovery fix was not isolated. Remote input and other phone services are not yet physically qualified.
+
+### Capability investigation and implementation order
+
+1. BlueZ pairing, device discovery, explicit per-device trust, service enumeration, reconnect and clean disconnect; expose only observed/qualified capabilities.
+2. Bluetooth MAP/OBEX messaging (iMessage/SMS and other message types only when exposed by iOS), PBAP contacts/call history, and ANCS notifications. Verify actual supported message directions, history, permissions and data fields against the owner's iPhone; do not promise full iCloud history, attachments, reactions or group-message parity. Optional verification-code display must be private, opt-in and excluded from persistent logs.
+3. Battery and connectivity status via available GATT/HFP indicators; optional HFP calling and audio routing. Test coexistence with existing Bluetooth devices and the desktop audio stack.
+4. AirPlay screen/audio mirroring via UxPlay on Wi-Fi; supervised lifecycle, discovery, connection consent, resolution and latency checks. Bluetooth HID keyboard/pointer control with iOS accessibility settings where required; explicit input capture/release, safe coordinate mapping, and no system-wide input interception by default. Mirroring is not Bluetooth video and does not imply Apple's locked-screen iPhone Mirroring behavior.
+5. Optional Bluetooth PAN/personal hotspot, USB device information through libimobiledevice and user-initiated file sharing. Investigate native sharing/clipboard capabilities first; general wireless file transfer or automatic clipboard sync may require an optional companion or other user-approved mechanism. No mandatory companion dependency.
+6. Integrate a capability-aware session D-Bus API with `macctl phone status/pair/battery/contacts/messages/mirror/call/disconnect` and MacApplet device/battery/connection status. Keep macfand and maccontrold independent; the phone UI must remain useful if another MacControl component is absent.
+
+Study Tether, BlueFerry, ANCS4Linux, iConnect and UxPlay as candidate reference implementations/backends. Verify repository provenance, licensing, maintenance, protocol coverage and security before reuse. Prefer existing maintained BlueZ/OBEX and AirPlay interfaces over duplicating protocols.
+
+### Privacy, safety and qualification
+
+Use local, least-privilege user-session services; rely on standard BlueZ authorization for privileged operations. Require explicit pairing and phone-side permission prompts, support revocation, avoid unattended message sending/calling, redact message/contact/notification contents from diagnostics, and provide opt-in bounded local history and deletion. Never store Apple account credentials. Avoid unreviewed changes to BlueZ, input-device permissions, firewall or network configuration. Test synthetic D-Bus/OBEX/GATT/HID fixtures, missing profiles, disconnect/reconnect, malformed payloads, authorization denial and coexistence with Input Leap, Touchégg, i3 and Picom before a separately authorized live phone test. Record per-device/iOS capability evidence and limitations.
+
+Plan independent Arch packaging (`mac-connect`, optionally a separate daemon package) and a repository bootstrap proposal. No remote repository creation, host installation, live pairing or phone-control activation is authorized by this roadmap addition alone. Continue the existing kernel, thermal and MacOverview priorities independently.
 
 ## Next tasks
 
