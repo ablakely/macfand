@@ -32,8 +32,12 @@ grep -q '^ExecStart=/usr/bin/macfand -n -d$' \
     "$pkgdir/usr/lib/systemd/system/macfand.service"
 diff -qr machines "$pkgdir/usr/share/macfand/machines"
 cmp macfand.conf "$pkgdir/etc/macfand.conf"
-makepkg --printsrcinfo > "$tmp/.SRCINFO"
-grep -q '^\s*backup = etc/macfand.conf$' "$tmp/.SRCINFO"
-grep -q '^\s*depends = libsystemd$' "$tmp/.SRCINFO"
-grep -q '^\s*optdepends = polkit: authorize thermal profile changes over D-Bus$' "$tmp/.SRCINFO"
+if command -v makepkg >/dev/null 2>&1; then
+    makepkg --printsrcinfo > "$tmp/.SRCINFO"
+    grep -q '^\s*backup = etc/macfand.conf$' "$tmp/.SRCINFO"
+    grep -q '^\s*depends = libsystemd$' "$tmp/.SRCINFO"
+    grep -q '^\s*optdepends = polkit: authorize thermal profile changes over D-Bus$' "$tmp/.SRCINFO"
+else
+    echo 'SKIP .SRCINFO generation check (makepkg unavailable)'
+fi
 echo 'AUR package staging tests PASS'

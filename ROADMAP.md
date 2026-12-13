@@ -2,7 +2,7 @@
 
 ## Current checkpoint
 
-Branch: `dev-applesmc-hwmon-safety`; latest pushed checkpoint `d7d37a5` ties `GetVersion` to the Makefile release version. The CI workflow change at `fcd254d` is pushed, but GitHub has not reported a workflow run for it. Earlier published work includes the system-bus policy and strict private-bus test, PolicyKit request-identity checks, unique D-Bus capability IDs, the gated future `macsmc_hwmon` plan, external hwmon and power-supply providers, and PR #20 evidence boundaries. All hardware mutation qualification is synthetic; no physical fan control has been used. `master` is unchanged.
+Branch: `dev-applesmc-hwmon-safety`; this checkpoint records the qualification state and runs AUR package-file staging on every test host. The CI workflow change at `fcd254d` is pushed, but GitHub has not reported a workflow run for that commit through the repository connector. Earlier published work includes package-versioned D-Bus `GetVersion`, the system-bus policy and strict private-bus test, PolicyKit request-identity checks, unique D-Bus capability IDs, the gated future `macsmc_hwmon` plan, external hwmon and power-supply providers, and PR #20 evidence boundaries. All hardware mutation qualification is synthetic; no physical fan control has been used. `master` is unchanged.
 
 `GetVersion` now derives its daemon version string from Makefile `VERSION`; the private-bus assertion compares the reply to that same compiled value. Normal and ASan/UBSan D-Bus suites, the full regression suite, and D-Bus/no-D-Bus GCC `-Werror -fanalyzer` builds pass. This removes a packaging/API version drift point without changing API major 1.
 
@@ -189,7 +189,7 @@ i3 IPC workspace map preserving tiling layouts, selection/search/drag, hidden-wo
 
 ## Phase 8: packaging
 
-**Current macfand packaging:** AUR PKGBUILD preserves `/etc/macfand.conf`, installs profiles/docs in standard `/usr` paths, generates and validates the foreground systemd service, installs system-bus and Polkit policy only with D-Bus support, and has staged install/uninstall tests. macfand is never enabled or started by packaging. CI builds D-Bus and standalone configurations and runs synthetic tests; AUR staging is tested when `makepkg` exists.
+**Current macfand packaging:** AUR PKGBUILD preserves `/etc/macfand.conf`, installs profiles/docs in standard `/usr` paths, generates and validates the foreground systemd service, installs system-bus and Polkit policy only with D-Bus support, and has staged install/uninstall tests. macfand is never enabled or started by packaging. CI builds D-Bus and standalone configurations and runs synthetic tests. AUR package file staging now runs on all test hosts; only `.SRCINFO` generation is skipped when Arch `makepkg` is unavailable.
 
 **Future packages:** `maccontrold`, `macctl`, `mac-applet`, `mac-overview`, `linux-crackbook`, and headers remain documented plans. Signed Arch stable/candidate repositories remain optional and uncreated; macfand builds independently on standard Linux. Debian and other distribution packaging follows later.
 
