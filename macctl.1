@@ -21,6 +21,12 @@ macctl \- read MacControl service status
 .B macctl gpu|power|battery|display|keyboard|cpu status
 [\fB--json\fR]
 .br
+.B macctl gpu list
+[\fB--json\fR]
+.br
+.B macctl power profiles
+[\fB--json\fR]
+.br
 .B macctl fan status
 [\fB--json\fR]
 .br
@@ -48,6 +54,12 @@ query the system D-Bus APIs and report independent macfand and maccontrold avail
 and
 .B cpu status
 query the corresponding read-only maccontrold methods. They return a nonzero status if maccontrold is unavailable. Unsupported subcommands are rejected; no GPU policy or hardware mutation commands are implemented here.
+.PP
+.B macctl gpu list
+returns the discovered graphics-device inventory from maccontrold. Runtime-suspended devices remain represented by the service's observation state; the command does not wake them.
+.PP
+.B macctl power profiles
+returns the current provider's advertised power-profile list and active profile. It is read-only; profile changes are not implemented in this command.
 .PP
 .B macctl sensors
 prints cached temperature sensor observations, validity, and sample age. Unavailable values remain unavailable and are never shown as zero.

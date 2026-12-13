@@ -471,6 +471,37 @@ assert result["components"]["maccontrold"]["results"] == {
     "GetPowerStatus": {}
 }
 PY
+    "$client" gpu list --json > "$temp/platform-gpu-list.json"
+    python3 - "$temp/platform-gpu-list.json" <<PY
+import json, sys
+with open(sys.argv[1], encoding="utf-8") as stream:
+    result = json.load(stream)
+assert result["schema_version"] == 1
+assert result["components"]["maccontrold"]["results"] == {
+    "GetGraphicsDevices": []
+}
+PY
+    "$client" power profiles --json > "$temp/platform-power-profiles.json"
+    python3 - "$temp/platform-power-profiles.json" <<PY
+import json, sys
+with open(sys.argv[1], encoding="utf-8") as stream:
+    result = json.load(stream)
+assert result["schema_version"] == 1
+assert result["components"]["maccontrold"]["results"] == {
+    "GetPowerProfileStatus": {}
+}
+PY
+    "$client" gpu list > "$temp/platform-gpu-list.txt"
+    grep -q "gpu list observations:" "$temp/platform-gpu-list.txt"
+    "$client" power profiles > "$temp/platform-power-profiles.txt"
+    grep -q "power profiles observations:" "$temp/platform-power-profiles.txt"
+    if "$client" gpu profiles > /dev/null 2>&1; then
+        echo "unsupported gpu profiles command unexpectedly succeeded" >&2
+        exit 1
+    else
+        result=$?
+        [ "$result" -eq 2 ]
+    fi
     "$client" info > "$temp/platform-info.txt"
     grep -q "maccontrold: available (version platform-test, API 1)" "$temp/platform-info.txt"
     kill "$mock_pid"

@@ -758,6 +758,7 @@ static void print_platform_component_json(const struct platform_status *status)
 }
 
 static int print_platform_command(const char *command,
+                                  const char *operation,
                                   const struct platform_status *status,
                                   bool json)
 {
@@ -775,13 +776,14 @@ static int print_platform_command(const char *command,
         if (status->capabilities_json)
             printf("Capabilities: %s\n", status->capabilities_json);
         if (status->results_json)
-            printf("%s observations: %s\n", command,
+            printf("%s %s observations: %s\n", command, operation,
                    status->results_json);
     }
     return (!status->available || ferror(stdout)) ? 1 : 0;
 }
 
 static const char *const *platform_methods_for(const char *command,
+                                                const char *operation,
                                                 size_t *count)
 {
     static const char *const status_methods[] = {
@@ -806,11 +808,17 @@ static const char *const *platform_methods_for(const char *command,
         *count = 1U;
         return &status_methods[0];
     }
-    if (!strcmp(command, "gpu")) {
+    if (!strcmp(command, "gpu") &&
+        (!strcmp(operation, "status") || !strcmp(operation, "list"))) {
         *count = sizeof(gpu_methods) / sizeof(gpu_methods[0]);
         return gpu_methods;
     }
     if (!strcmp(command, "power")) {
+        if (!strcmp(operation, "profiles")) {
+            *count = 1U;
+            return &power_methods[1];
+        }
+        if (strcmp(operation, "status")) return NULL;
         *count = sizeof(power_methods) / sizeof(power_methods[0]);
         return power_methods;
     }
@@ -1398,7 +1406,7 @@ static int print_diagnostics(const struct component_status *status,
         } else {
             printf("macfand diagnostics unavailable: %s: %s\n",
                    status->error_name, status->error_message);
-            print_platform_command("diagnostics", platform, false);
+            print_platform_command("diagnostics", "status", platform, false);
         }
         return ferror(stdout) ? 1 : 0;
     }
@@ -1446,7 +1454,7 @@ static int print_diagnostics(const struct component_status *status,
                 printf("%s\n", samples[i].emergency ? " (emergency)" : "");
             }
         }
-        print_platform_command("diagnostics", platform, false);
+        print_platform_command("diagnostics", "status", platform, false);
     }
     return ferror(stdout) ? 1 : 0;
 }
@@ -1579,12 +1587,12 @@ static int print_human(const struct component_status *status,
     if (!status->available) {
         printf("macfand: unavailable\nError: %s: %s\n", status->error_name,
                status->error_message);
-        print_platform_command("status", platform, false);
+        print_platform_command("status", "status", platform, false);
         return 0;
     }
     printf("macfand: available (version %s, API %s)\n", status->daemon_version,
            status->api_version);
-    print_platform_command("status", platform, false);
+    print_platform_command("status", "status", platform, false);
     printf("Observation time: ");
     if (status->observed_time_valid)
         printf("monotonic %" PRIu64 " usec\n", status->observed_monotonic_usec);
@@ -1603,6 +1611,8 @@ static void usage(FILE *out)
           "       macctl info [--json]\n"
           "       macctl sensors [--json]\n"
           "       macctl gpu|power|battery|display|keyboard|cpu [--json]\n"
+          "       macctl gpu list [--json]\n"
+          "       macctl power profiles [--json]\n"
           "       macctl fan status [--json]\n"
           "       macctl fan profiles [--json]\n"
           "       macctl fan profile NAME\n"
@@ -1631,22 +1641,35 @@ int main(int argc, char **argv)
         !strcmp(argv[1], "battery") || !strcmp(argv[1], "display") ||
         !strcmp(argv[1], "keyboard") || !strcmp(argv[1], "cpu"))) {
         bool platform_json = false;
+        const char *operation = "status";
         if (argc == 3 && !strcmp(argv[2], "--json")) {
             platform_json = true;
-        } else if (argc == 3 && !strcmp(argv[2], "status")) {
-            platform_json = false;
-        } else if (argc == 4 && !strcmp(argv[2], "status") &&
-                   !strcmp(argv[3], "--json")) {
+        } else if (argc == 3 &&
+                   (!strcmp(argv[2], "status") ||
+                    (!strcmp(argv[1], "gpu") && !strcmp(argv[2], "list")) ||
+                    (!strcmp(argv[1], "power") && !strcmp(argv[2], "profiles")))) {
+            operation = argv[2];
+        } else if (argc == 4 && !strcmp(argv[3], "--json") &&
+                   (!strcmp(argv[2], "status") ||
+                    (!strcmp(argv[1], "gpu") && !strcmp(argv[2], "list")) ||
+                    (!strcmp(argv[1], "power") && !strcmp(argv[2], "profiles")))) {
+            operation = argv[2];
             platform_json = true;
         } else if (argc != 2) {
             usage(stderr);
             return 2;
         }
         size_t method_count = 0U;
-        const char *const *methods = platform_methods_for(argv[1], &method_count);
+        const char *const *methods = platform_methods_for(argv[1], operation,
+                                                           &method_count);
+        if (!methods || method_count == 0U) {
+            usage(stderr);
+            return 2;
+        }
         struct platform_status platform = {0};
         (void)collect_platform_status(&platform, methods, method_count);
-        int result = print_platform_command(argv[1], &platform, platform_json);
+        int result = print_platform_command(argv[1], operation, &platform,
+                                            platform_json);
         platform_status_free(&platform);
         return result;
     }
@@ -1730,7 +1753,7 @@ int main(int argc, char **argv)
         char error_message[ERROR_MAX] = {0};
         collect_status(&status);
         size_t method_count = 0U;
-        const char *const *methods = platform_methods_for("diagnostics",
+        const char *const *methods = platform_methods_for("diagnostics", "status",
                                                             &method_count);
         (void)collect_platform_status(&platform, methods, method_count);
         if (status.available)
@@ -1746,7 +1769,8 @@ int main(int argc, char **argv)
     struct platform_status platform = {0};
     collect_status(&status);
     size_t method_count = 0U;
-    const char *const *methods = platform_methods_for(argv[1], &method_count);
+    const char *const *methods = platform_methods_for(argv[1], "status",
+                                                       &method_count);
     (void)collect_platform_status(&platform, methods, method_count);
     int result = json ? print_json(&status, &platform)
                       : print_human(&status, &platform);
