@@ -13,6 +13,8 @@ static int get_version(sd_bus_message *call, void *userdata, sd_bus_error *error
 {
     (void)userdata;
     (void)error;
+    if (getenv("MACCTL_EMPTY_VERSION"))
+        return sd_bus_reply_method_return(call, "ss", "", "1");
     return sd_bus_reply_method_return(call, "ss", "test-version", "1");
 }
 

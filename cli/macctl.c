@@ -401,6 +401,7 @@ static int collect_status(struct component_status *status)
     const char *daemon_version = NULL, *api_version = NULL;
     r = sd_bus_message_read(reply, "ss", &daemon_version, &api_version);
     if (r <= 0 || !daemon_version || !api_version ||
+        !daemon_version[0] || !api_version[0] ||
         strlen(daemon_version) >= sizeof(status->daemon_version) ||
         strlen(api_version) >= sizeof(status->api_version)) {
         copy_error(status, NULL, "org.maccontrol.Macfand1.Error.InvalidReply",
