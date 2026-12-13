@@ -194,6 +194,21 @@ GTK control panel/tray with Overview, Cooling, Graphics, CPU/Power, Battery, Dis
 
 The bootstrap contract now specifies GTK4/libadwaita as a candidate stack, a StatusNotifierItem tray with panel-window fallback, staged read-only Overview/Cooling/Hardware/Diagnostics pages, immutable per-service snapshots, and user-session-only DPI/GTK/Qt/cursor settings. GTK X11 HiDPI and StatusNotifierItem sources are linked in [maccontrol-integration.md](docs/maccontrol-integration.md); no applet repository or binary has been created.
 
+### Mixed-DPI display management (owner roadmap addition, 2026-12-13)
+
+Add display discovery, arrangement, scaling policy and persistent display profiles to MacControl. `maccontrold` coordinates capabilities and exposes the platform contract; a per-user session backend owns X11/RandR and toolkit settings, using the authenticated desktop session without running the GUI or X11 commands as root. MacApplet provides a macOS-inspired Displays page; macctl exposes equivalent capability-aware display operations. Keep this independent of macfand.
+
+Owner-reported physical baseline: Intel-driven Retina eDP-1 at 2880x1800 and Radeon-associated HDMI-1-3 Dell monitor at 1920x1080, configured at 60 Hz above the internal display. XRandR and i3 report both active with separate workspaces and a 2880x2880 framebuffer; owner confirms the HDMI picture works. This does not qualify external display hotplug wake with experimental Radeon runtime PM. The Retina-oriented UI appears oversized on Dell. The owner's .Xresources contains Xft.dpi: 136, but the xrdb query and queried GTK/Qt scale environment variables returned no matches; effective scaling source remains to be established. Both 2x2 and 0.5x0.5 RandR transform experiments produced unwanted cropping/partial coverage. Preserve the working unscaled configuration; do not infer the root cause or assume transform support.
+
+Requirements:
+- Enumerate physical and logical displays, geometry, EDID identity where available, mode/rate, rotation, primary status, provider topology and scaling capabilities. Support MacConnect logical monitors and MacOverview/i3 workspace association without confusing them with physical connectors.
+- Provide independent scale preferences where the session/toolkit supports them, with honest capability reporting; X11 Xft DPI and many toolkit settings are session-wide. Investigate GTK, Qt, Xsettings, application-specific overrides, and RandR transforms separately. Do not promise universal per-monitor application DPI under Xorg.
+- Support monitor arrangement, resolution, refresh, rotation, primary display, mirror/extend, and named saved profiles with reconnect handling. Detect changes from the session, preserve workspace placement, and avoid waking a suspended Radeon merely to query capabilities.
+- Before any change, validate output identities, available modes, framebuffer bounds, transform/panning semantics and current provider capabilities. Use explicit user confirmation and timed rollback for display mutations, including recovery from partial failures, disconnects, and session loss. Do not silently rewrite Xorg, i3 or user toolkit configuration.
+- Qualify with synthetic RandR/i3 fixtures first, then separately authorized live tests of Intel internal, Radeon Reverse PRIME HDMI, mixed-DPI displays and MacConnect virtual outputs. Measure visible coverage, pointer mapping, text clarity, rendering overhead and workspace recovery. Prefer native per-monitor toolkit behavior over resampling when available; report unsupported backends and fall back to native unscaled mode.
+
+This is roadmap work only; no live display or kernel configuration changes are authorized by this entry.
+
 ## Phase 7: overview plan
 
 i3 IPC workspace map preserving tiling layouts, selection/search/drag, hidden-workspace cached previews, floating/scratchpad and multi-monitor handling. Investigate XComposite/XDamage/Picom composition; document unmapped-window limits. Smooth 60 Hz at Retina is a target requiring measurement, not a qualification claim. Integrate with Touchégg without replacing i3/Picom or requiring Radeon. Provide cancellation and reduced motion.
