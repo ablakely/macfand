@@ -328,6 +328,51 @@ done:
     return r;
 }
 
+static int request_reload(bool *accepted, char *error_name,
+                          size_t error_name_size, char *error_message,
+                          size_t error_message_size)
+{
+    sd_bus *bus = NULL;
+    sd_bus_error error = SD_BUS_ERROR_NULL;
+    sd_bus_message *reply = NULL;
+    int r = open_system_bus(&bus);
+    if (r < 0) {
+        set_error(error_name, error_name_size, error_message, error_message_size,
+                  "org.freedesktop.DBus.Error.NoServer", strerror(-r));
+        return -1;
+    }
+    sd_bus_message *call = NULL;
+    r = sd_bus_message_new_method_call(bus, &call, BUS_NAME, OBJECT_PATH,
+                                       INTERFACE, "RequestReload");
+    if (r >= 0)
+        r = sd_bus_call(bus, call, MUTATION_TIMEOUT_USEC, &error, &reply);
+    sd_bus_message_unref(call);
+    if (r < 0) {
+        set_error(error_name, error_name_size, error_message, error_message_size,
+                  error.name ? error.name : "org.freedesktop.DBus.Error.Failed",
+                  error.message ? error.message : "reload request failed");
+        goto fail;
+    }
+    int result;
+    r = sd_bus_message_read(reply, "b", &result);
+    if (r <= 0 || (result != 0 && result != 1)) {
+        set_error(error_name, error_name_size, error_message, error_message_size,
+                  "org.maccontrol.Macfand1.Error.InvalidReply",
+                  "RequestReload returned an invalid response");
+        goto fail;
+    }
+    *accepted = result;
+    sd_bus_message_unref(reply);
+    sd_bus_error_free(&error);
+    sd_bus_unref(bus);
+    return 0;
+fail:
+    sd_bus_message_unref(reply);
+    sd_bus_error_free(&error);
+    sd_bus_unref(bus);
+    return -1;
+}
+
 static int open_system_bus(sd_bus **bus)
 {
 #ifdef MACCTL_TEST_SESSION_BUS
@@ -947,6 +992,25 @@ static int select_profile(const char *profile)
     return ferror(stdout) ? 1 : 0;
 }
 
+static int reload_configuration(void)
+{
+    bool accepted = false;
+    char error_name[ERROR_MAX] = {0};
+    char error_message[ERROR_MAX] = {0};
+    if (request_reload(&accepted, error_name, sizeof(error_name),
+                       error_message, sizeof(error_message)) < 0) {
+        fprintf(stderr, "macctl: reload request failed: %s: %s\n",
+                error_name, error_message);
+        return 1;
+    }
+    if (!accepted) {
+        fprintf(stderr, "macctl: macfand did not accept the reload request\n");
+        return 1;
+    }
+    puts("Configuration reload request accepted by macfand.");
+    return ferror(stdout) ? 1 : 0;
+}
+
 static int print_json(const struct component_status *status)
 {
     struct timespec now;
@@ -1026,6 +1090,7 @@ static void usage(FILE *out)
           "       macctl fan status [--json]\n"
           "       macctl fan profiles [--json]\n"
           "       macctl fan profile NAME\n"
+          "       macctl fan reload\n"
           "       macctl diagnostics [--json]\n"
           "       macctl --help\n"
           "       macctl --version\n", out);
@@ -1048,7 +1113,14 @@ int main(int argc, char **argv)
     }
     if (argc >= 3 && !strcmp(argv[1], "fan") &&
         (!strcmp(argv[2], "status") || !strcmp(argv[2], "profiles") ||
-         !strcmp(argv[2], "profile"))) {
+         !strcmp(argv[2], "profile") || !strcmp(argv[2], "reload"))) {
+        if (!strcmp(argv[2], "reload")) {
+            if (argc != 3) {
+                usage(stderr);
+                return 2;
+            }
+            return reload_configuration();
+        }
         if (!strcmp(argv[2], "profile")) {
             if (argc != 4) {
                 usage(stderr);

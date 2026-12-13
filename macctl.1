@@ -27,6 +27,8 @@ macctl \- read MacControl service status
 .B macctl fan profile
 .I NAME
 .br
+.B macctl fan reload
+.br
 .B macctl
 [\fB--help\fR|\fB--version\fR]
 .SH DESCRIPTION
@@ -46,6 +48,9 @@ lists only profile identifiers returned by macfand.
 .PP
 .B macctl fan profile NAME
 requests an advertised profile through macfand. The daemon performs authorization and validation. The command waits up to 40 seconds for the authorized response and returns a nonzero status if the request is denied or unavailable.
+.PP
+.B macctl fan reload
+requests an authorized configuration reload. Success means macfand accepted and queued the request; it does not indicate that replacement-process startup completed.
 .PP
 .B macctl diagnostics
 reports cached daemon health and thermal history. It does not trigger additional sensor reads.

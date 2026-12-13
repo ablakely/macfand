@@ -151,6 +151,18 @@ static int set_profile(sd_bus_message *call, void *userdata, sd_bus_error *error
     return sd_bus_reply_method_return(call, "s", profile);
 }
 
+static int request_reload(sd_bus_message *call, void *userdata, sd_bus_error *error)
+{
+    (void)userdata;
+    static unsigned int request_count;
+    if (request_count++ > 0) {
+        sd_bus_error_set_const(error, "org.maccontrol.Macfand1.Error.NotAuthorized",
+                               "mock authorization denied");
+        return -EACCES;
+    }
+    return sd_bus_reply_method_return(call, "b", 1);
+}
+
 static const sd_bus_vtable vtable[] = {
     SD_BUS_VTABLE_START(0),
     SD_BUS_METHOD("GetVersion", "", "ss", get_version, SD_BUS_VTABLE_UNPRIVILEGED),
@@ -162,6 +174,7 @@ static const sd_bus_vtable vtable[] = {
     SD_BUS_METHOD("GetProfiles", "", "as", get_profiles, SD_BUS_VTABLE_UNPRIVILEGED),
     SD_BUS_METHOD("GetHistory", "", "a(tdbb)", get_history, SD_BUS_VTABLE_UNPRIVILEGED),
     SD_BUS_METHOD("SetProfile", "s", "s", set_profile, SD_BUS_VTABLE_UNPRIVILEGED),
+    SD_BUS_METHOD("RequestReload", "", "b", request_reload, SD_BUS_VTABLE_UNPRIVILEGED),
     SD_BUS_VTABLE_END
 };
 

@@ -123,6 +123,13 @@ PY
         exit 1
     fi
     grep -q "unsupported profile" "$temp/profile-invalid.err"
+    "$client" fan reload > "$temp/reload-accepted.txt"
+    grep -qx "Configuration reload request accepted by macfand." "$temp/reload-accepted.txt"
+    if "$client" fan reload > "$temp/reload-denied.out" 2> "$temp/reload-denied.err"; then
+        echo "denied reload unexpectedly succeeded" >&2
+        exit 1
+    fi
+    grep -q "NotAuthorized" "$temp/reload-denied.err"
     python3 - "$temp/available.json" <<PY
 import json, sys
 with open(sys.argv[1], encoding="utf-8") as stream:
