@@ -203,7 +203,7 @@ The owner-provided [MacOverview repository](https://github.com/ablakely/mac-over
 
 **Current macfand packaging:** AUR PKGBUILD preserves `/etc/macfand.conf`, installs profiles/docs in standard `/usr` paths, generates and validates the foreground systemd service, installs system-bus and Polkit policy only with D-Bus support, and has staged install/uninstall tests. The Makefile install path now also preserves an existing regular configuration or symlink, retains it on uninstall, installs safety/qualification docs and the MIT license under standard `/usr/share` paths, and explicitly leaves the service inactive. Staged tests verify these upgrade and activation boundaries. CI builds D-Bus and standalone configurations and runs synthetic tests. AUR package file staging now runs on all test hosts; only `.SRCINFO` generation is skipped when Arch `makepkg` is unavailable.
 
-**Future packages:** `maccontrold`, `macctl`, `mac-applet`, `mac-overview`, `linux-crackbook`, and headers remain documented plans. Signed Arch stable/candidate repositories remain optional and uncreated; macfand builds independently on standard Linux. Debian and other distribution packaging follows later.
+**Future packages:** `maccontrold`, `macctl`, `mac-applet`, `linux-crackbook`, and headers remain documented plans. MacOverview now has an initial Arch VCS PKGBUILD and desktop entry; full makepkg package qualification remains outstanding. Signed Arch stable/candidate repositories remain optional and uncreated; macfand builds independently on standard Linux. Debian and other distribution packaging follows later.
 
 ## Phase 9: MacConnect — companion-free iPhone connectivity
 
