@@ -92,7 +92,8 @@ static int get(const char *path)
 int main(int argc, char **argv)
 {
     assert(argc == 3);
-    int modern = !strcmp(argv[2], "modern");
+    int modern = strcmp(argv[2], "legacy") != 0;
+    int expected_auto_mode = !strcmp(argv[2], "modern5") ? 5 : modern ? 2 : 0;
     struct applesmc smc = {0};
     struct modelProfile profile = {0};
     struct mfdconfig defaults = {0}, cfg = {0};
@@ -108,7 +109,7 @@ int main(int argc, char **argv)
     strcpy(profile.fanctrl[0].sensors[1], "TG0D");
     assert(find_applesmc(&smc) == 0);
     assert(smc.fan_cnt == 1);
-    assert(smc.fans[0].auto_mode == (modern ? 2 : 0));
+    assert(smc.fans[0].auto_mode == expected_auto_mode);
     assert(scan_sensors(&smc, cfg) == 0);
     assert(smc.sensor_cnt == 3); /* includes a sparse sensor index */
     read_sensors(&smc, cfg);
@@ -320,7 +321,24 @@ int main(int argc, char **argv)
     assert(smc.control_fault_reason == MACFAND_FAULT_NONE && smc.control_fault_fan_id == 0);
     assert(get(smc.fans[0].manual_path) == 1);
     assert(get(smc.fans[0].out_path) == smc.fans[0].speed);
-    put(argv[1], modern ? "pwm1_enable" : "fan1_manual", modern ? "2\n" : "0\n");
+    char auto_mode_text[16];
+    snprintf(auto_mode_text, sizeof(auto_mode_text), "%d\n", expected_auto_mode);
+    if (modern) {
+        int target_before_nonautomatic_mode = get(smc.fans[0].out_path);
+        for (int nonautomatic_mode = 0; nonautomatic_mode <= 1; nonautomatic_mode++) {
+            char mode_text[16];
+            assert(restore_fans(&smc) == 0);
+            snprintf(mode_text, sizeof(mode_text), "%d\n", nonautomatic_mode);
+            put(argv[1], "pwm1_enable", mode_text);
+            assert(set_fan(&smc, cfg) < 0);
+            assert(smc.control_fault_reason == MACFAND_FAULT_MODE_UNEXPECTED);
+            assert(!smc.fans[0].manual_owned);
+            assert(get(smc.fans[0].out_path) == target_before_nonautomatic_mode);
+            put(argv[1], "pwm1_enable", auto_mode_text);
+            assert(set_fan(&smc, cfg) == 0);
+        }
+    }
+    put(argv[1], modern ? "pwm1_enable" : "fan1_manual", auto_mode_text);
     assert(set_fan(&smc, cfg) < 0); /* external ownership change is not overwritten */
     assert(smc.control_fault);
     assert(smc.control_fault_reason == MACFAND_FAULT_MODE_UNEXPECTED && smc.control_fault_fan_id == 1);
@@ -411,19 +429,19 @@ int main(int argc, char **argv)
     put(argv[1], "temp3_input", "45000\n");
     assert(restore_fans(&smc) == 0);
     assert(smc.control_fault); /* restoration succeeds but retains diagnostic fault state */
-    assert(get(smc.fans[0].manual_path) == (modern ? 2 : 0));
+    assert(get(smc.fans[0].manual_path) == expected_auto_mode);
     assert(!smc.fans[0].manual_owned);
     int target_before_mode_loss = get(smc.fans[0].out_path);
-    char nul_mode[4] = {modern ? '2' : '0', '\0', 'x', '\n'};
+    char nul_mode[4] = {modern ? (char)('0' + expected_auto_mode) : '0', '\0', 'x', '\n'};
     put_bytes(smc.fans[0].manual_path, nul_mode, sizeof(nul_mode));
     assert(set_fan(&smc, cfg) < 0); /* embedded NUL cannot hide malformed mode data */
     assert(smc.control_fault_reason == MACFAND_FAULT_MODE_READ);
     assert(get(smc.fans[0].out_path) == target_before_mode_loss);
-    put(argv[1], modern ? "pwm1_enable" : "fan1_manual", modern ? "2\n" : "0\n");
+    put(argv[1], modern ? "pwm1_enable" : "fan1_manual", auto_mode_text);
     assert(unlink(smc.fans[0].manual_path) == 0);
     assert(set_fan(&smc, cfg) < 0); /* mode attribute disappears after discovery */
     assert(smc.control_fault_reason == MACFAND_FAULT_MODE_READ && smc.control_fault_fan_id == 1);
-    put(argv[1], modern ? "pwm1_enable" : "fan1_manual", modern ? "2\n" : "0\n");
+    put(argv[1], modern ? "pwm1_enable" : "fan1_manual", auto_mode_text);
     assert(get(smc.fans[0].out_path) == target_before_mode_loss); /* no target write without mode control */
     inject_eintr_write = 1;
     assert(set_fan(&smc, cfg) == 0); /* interrupted target write retries successfully */
@@ -431,22 +449,22 @@ int main(int argc, char **argv)
     assert(smc.fans[0].manual_owned);
     assert(get(smc.fans[0].out_path) == smc.fans[0].speed);
     assert(restore_fans(&smc) == 0);
-    assert(get(smc.fans[0].manual_path) == (modern ? 2 : 0));
+    assert(get(smc.fans[0].manual_path) == expected_auto_mode);
     /* Control target disappears after discovery but before the first write. */
     assert(unlink(smc.fans[0].out_path) == 0);
     assert(set_fan(&smc, cfg) < 0);
     assert(smc.control_fault_reason == MACFAND_FAULT_TARGET_WRITE && smc.control_fault_fan_id == 1);
-    assert(get(smc.fans[0].manual_path) == (modern ? 2 : 0));
+    assert(get(smc.fans[0].manual_path) == expected_auto_mode);
     put(argv[1], modern ? "fan1_target" : "fan1_output", "2000\n");
     inject_short_write = 1; /* manual mode write is two bytes; RPM write is longer */
     assert(set_fan(&smc, cfg) < 0);
     assert(!inject_short_write);
-    assert(get(smc.fans[0].manual_path) == (modern ? 2 : 0));
+    assert(get(smc.fans[0].manual_path) == expected_auto_mode);
     /* Force target open failure after manual ownership; verify auto restoration. */
     assert(unlink(smc.fans[0].out_path) == 0);
     assert(mkdir(smc.fans[0].out_path, 0700) == 0);
     assert(set_fan(&smc, cfg) < 0);
-    assert(get(smc.fans[0].manual_path) == (modern ? 2 : 0));
+    assert(get(smc.fans[0].manual_path) == expected_auto_mode);
     assert(rmdir(smc.fans[0].out_path) == 0);
 
     /* /dev/full accepts open but fails writes, exercising a post-acquisition I/O error. */
@@ -455,7 +473,7 @@ int main(int argc, char **argv)
         assert(unlink(smc.fans[0].out_path) == 0);
         assert(symlink("/dev/full", smc.fans[0].out_path) == 0);
         assert(set_fan(&smc, cfg) < 0);
-        assert(get(smc.fans[0].manual_path) == (modern ? 2 : 0));
+        assert(get(smc.fans[0].manual_path) == expected_auto_mode);
         assert(unlink(smc.fans[0].out_path) == 0);
         put(argv[1], modern ? "fan1_target" : "fan1_output", "2000\n");
     }
@@ -469,10 +487,10 @@ int main(int argc, char **argv)
         snprintf(fan2_mode, sizeof(fan2_mode), "%s/pwm2_enable", argv[1]);
         snprintf(fan2_target, sizeof(fan2_target), "%s/fan2_target", argv[1]);
     }
-    put(argv[1], modern ? "pwm2_enable" : "fan2_manual", modern ? "2\n" : "0\n");
+    put(argv[1], modern ? "pwm2_enable" : "fan2_manual", auto_mode_text);
     put(argv[1], modern ? "fan2_target" : "fan2_output", "2000\n");
     smc.fans[1] = (struct fan){.id=2, .speed=3000, .min_rpm=1000, .max_rpm=6000,
-                               .auto_mode=modern ? 2 : 0};
+                               .auto_mode=expected_auto_mode};
     strlcpy(smc.fans[1].manual_path, fan2_mode, sizeof(smc.fans[1].manual_path));
     strlcpy(smc.fans[1].out_path, fan2_target, sizeof(smc.fans[1].out_path));
     smc.fan_cnt = 2;
@@ -480,7 +498,7 @@ int main(int argc, char **argv)
     assert(mkdir(fan2_mode, 0700) == 0); /* acquisition and restore both fail */
     assert(set_fan(&smc, cfg) < 0);
     assert(!smc.fans[0].manual_owned);
-    assert(get(smc.fans[0].manual_path) == (modern ? 2 : 0));
+    assert(get(smc.fans[0].manual_path) == expected_auto_mode);
     assert(!smc.fans[1].manual_owned); /* failed acquisition never claims ownership */
     assert(restore_fans(&smc) == 0);
     smc.fans[1].manual_owned = true;
@@ -509,7 +527,7 @@ int main(int argc, char **argv)
     assert(rename(argv[1], old_device) == 0);
     assert(mkdir(argv[1], 0700) == 0);
     put(argv[1], "name", "other-hwmon\n");
-    put(argv[1], modern ? "pwm1_enable" : "fan1_manual", modern ? "2\n" : "0\n");
+    put(argv[1], modern ? "pwm1_enable" : "fan1_manual", auto_mode_text);
     put(argv[1], modern ? "fan1_target" : "fan1_output", "2222\n");
     smc.fan_cnt = 1;
     smc.fans[0].manual_owned = true;
@@ -518,13 +536,13 @@ int main(int argc, char **argv)
     assert(smc.control_fault_reason == MACFAND_FAULT_DEVICE_IDENTITY);
     assert(set_fan(&smc, cfg) < 0);
     assert(smc.control_fault_reason == MACFAND_FAULT_DEVICE_IDENTITY);
-    assert(get(smc.fans[0].manual_path) == (modern ? 2 : 0));
+    assert(get(smc.fans[0].manual_path) == expected_auto_mode);
     assert(get(smc.fans[0].out_path) == 2222);
     put(argv[1], "name", "applesmc\n"); /* even a same-name replacement has a different directory inode */
     assert(!applesmc_path_valid(&smc));
     assert(restore_fans(&smc) < 0);
     assert(set_fan(&smc, cfg) < 0);
-    assert(get(smc.fans[0].manual_path) == (modern ? 2 : 0));
+    assert(get(smc.fans[0].manual_path) == expected_auto_mode);
     assert(get(smc.fans[0].out_path) == 2222);
     free(smc.fans);
     free(smc.sensors);

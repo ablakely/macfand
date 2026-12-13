@@ -9,7 +9,7 @@ cc -std=gnu99 -Wall -Wextra ${CFLAGS:-} -Iinclude \
     tests/hwmon.c src/applesmc.c src/control.c src/util.c -lm ${LDFLAGS:-} \
     -Wl,--wrap=write -Wl,--wrap=read -Wl,--wrap=clock_gettime -o "$tmp/test"
 
-for abi in legacy modern; do
+for abi in legacy modern modern5; do
     mkdir -p "$tmp/hwmon/hwmon0" "$tmp/hwmon/hwmon1/device"
     echo other-hwmon > "$tmp/hwmon/hwmon0/name"
     echo 18000 > "$tmp/hwmon/hwmon0/fan1_min"
@@ -20,7 +20,11 @@ for abi in legacy modern; do
         echo 2000 > "$d/fan1_output"
     else
         d="$tmp/hwmon/hwmon1"
-        echo 2 > "$d/pwm1_enable"
+        if [ "$abi" = modern5 ]; then
+            echo 5 > "$d/pwm1_enable"
+        else
+            echo 2 > "$d/pwm1_enable"
+        fi
         echo 2000 > "$d/fan1_target"
     fi
     echo applesmc > "$d/name"
@@ -34,5 +38,5 @@ for abi in legacy modern; do
     echo BAD > "$d/temp4_label"
     echo -127000 > "$d/temp4_input"
     "$tmp/test" "$d" "$abi"
-    rm -rf "$tmp/hwmon/hwmon0" "$tmp/hwmon/hwmon1"
+    rm -rf "$tmp/hwmon/hwmon0" "$tmp/hwmon/hwmon1" "$tmp/hwmon/hwmon1-old"
 done

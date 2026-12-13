@@ -206,8 +206,9 @@ int find_applesmc(struct applesmc *smc)
         attr(fan->input_path, smc->path, "fan%d_input", i);
         attr(fan->out_path, smc->path, "fan%d_target", i);
         attr(fan->manual_path, smc->path, "pwm%d_enable", i);
+        bool modern = false;
         if (access(fan->out_path, F_OK) == 0 && access(fan->manual_path, F_OK) == 0) {
-            fan->auto_mode = 2;
+            modern = true;
         } else {
             attr(fan->out_path, smc->path, "fan%d_output", i);
             attr(fan->manual_path, smc->path, "fan%d_manual", i);
@@ -218,10 +219,13 @@ int find_applesmc(struct applesmc *smc)
             goto fail;
         }
         int mode;
-        if (!read_int(fan->manual_path, &mode) || mode != fan->auto_mode) {
+        if (!read_int(fan->manual_path, &mode) ||
+            (modern ? mode < 2 : mode != fan->auto_mode)) {
             fprintf(stderr, "Fan %d is not in firmware automatic mode; refusing ownership\n", i);
             goto fail;
         }
+        if (modern)
+            fan->auto_mode = mode; /* preserve the discovered automatic mode on restore */
     }
     if (!smc->fan_cnt) {
         fprintf(stderr, "No fans found\n");
