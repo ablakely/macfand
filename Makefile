@@ -43,8 +43,8 @@ $(EXEC): $(OBJECTS)
 
 # macctl is a separate, optional D-Bus client. It is not part of macfand's
 # default build or runtime dependency set.
-macctl: cli/macctl.c
-	$(CC) $(CPPFLAGS) -DMACCTL_VERSION=\"$(MACCTL_VERSION)\" $(CFLAGS) $(shell pkg-config --cflags libsystemd) $(LDFLAGS) -o $@ $< $(shell pkg-config --libs libsystemd)
+macctl: cli/macctl.c cli/power_profile.c cli/power_profile.h
+	$(CC) $(CPPFLAGS) -DMACCTL_VERSION=\"$(MACCTL_VERSION)\" $(CFLAGS) $(shell pkg-config --cflags libsystemd) $(LDFLAGS) -o $@ cli/macctl.c cli/power_profile.c $(shell pkg-config --libs libsystemd)
 
 $(OBJ)/%.o: $(SRC)/%.c | $(OBJ)
 	$(CC) $(CPPFLAGS) $(CFLAGS) -c $< -o $@

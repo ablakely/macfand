@@ -7,7 +7,7 @@ client_version=$(sed -n 's/^MACCTL_VERSION = //p' Makefile)
 
 cc -std=gnu99 -Wall -Wextra -Werror ${CFLAGS:-} -DMACCTL_TEST_SESSION_BUS \
     "-DMACCTL_VERSION=\"$client_version\"" \
-    $(pkg-config --cflags libsystemd) cli/macctl.c $(pkg-config --libs libsystemd) \
+    $(pkg-config --cflags libsystemd) cli/macctl.c cli/power_profile.c $(pkg-config --libs libsystemd) \
     ${LDFLAGS:-} -o "$tmp/macctl"
 cc -std=gnu99 -Wall -Wextra -Werror ${CFLAGS:-} \
     $(pkg-config --cflags libsystemd) tests/macctl-bus.c \
@@ -410,7 +410,116 @@ assert result["schema_version"] == 1
 assert result["sensors"] is None
 assert result["error"]["name"]
 PY
+    if "$client" power profile balanced > "$temp/profile-no-provider.out" 2> "$temp/profile-no-provider.err"; then
+        echo "power profile unexpectedly succeeded without a provider" >&2
+        exit 1
+    fi
+    grep -q "power profile provider unavailable" "$temp/profile-no-provider.err"
 ' sh "$tmp/macctl" "$tmp/macctl-bus" "$tmp" "$client_version"
+
+dbus-run-session -- sh -eu -c '
+    client=$1
+    mock=$2
+    temp=$3
+    MACCTL_MOCK_POWER_PROFILES=1 "$mock" &
+    mock_pid=$!
+    trap "kill \\$mock_pid 2>/dev/null || true; wait \\$mock_pid 2>/dev/null || true" EXIT HUP INT TERM
+    attempt=0
+    while ! "$client" power profile balanced > /dev/null 2>&1; do
+        attempt=$((attempt + 1))
+        if [ "$attempt" -ge 50 ]; then
+            echo "macctl did not discover the synthetic power-profile provider" >&2
+            exit 1
+        fi
+        sleep 0.02
+    done
+    "$client" power profile performance > "$temp/profile-set.txt"
+    grep -qx "Active power profile: performance" "$temp/profile-set.txt"
+    if "$client" power profile unsupported > "$temp/profile-unsupported.out" 2> "$temp/profile-unsupported.err"; then
+        echo "unadvertised power profile unexpectedly succeeded" >&2
+        exit 1
+    fi
+    grep -q "not advertised" "$temp/profile-unsupported.err"
+    if "$client" power profile invalid/name > /dev/null 2>&1; then
+        echo "invalid power profile name unexpectedly succeeded" >&2
+        exit 1
+    else
+        result=$?
+        [ "$result" -eq 2 ]
+    fi
+    kill "$mock_pid"
+    wait "$mock_pid" 2>/dev/null || true
+    MACCTL_MOCK_POWER_PROFILES=1 MACCTL_PROFILE_DENY=1 "$mock" &
+    mock_pid=$!
+    attempt=0
+    while ! "$client" power profile balanced > /dev/null 2>&1; do
+        attempt=$((attempt + 1))
+        if [ "$attempt" -ge 50 ]; then exit 1; fi
+        sleep 0.02
+    done
+    if "$client" power profile performance > "$temp/profile-denied.out" 2> "$temp/profile-denied.err"; then
+        echo "denied power-profile mutation unexpectedly succeeded" >&2
+        exit 1
+    fi
+    grep -q "Permission denied" "$temp/profile-denied.err"
+    kill "$mock_pid"
+    wait "$mock_pid" 2>/dev/null || true
+    MACCTL_MOCK_POWER_PROFILES=1 MACCTL_PROFILE_MISMATCH=1 "$mock" &
+    mock_pid=$!
+    attempt=0
+    while ! "$client" power profile balanced > /dev/null 2>&1; do
+        attempt=$((attempt + 1))
+        if [ "$attempt" -ge 50 ]; then exit 1; fi
+        sleep 0.02
+    done
+    if "$client" power profile performance > "$temp/profile-mismatch.out" 2> "$temp/profile-mismatch.err"; then
+        echo "unconfirmed power-profile mutation unexpectedly succeeded" >&2
+        exit 1
+    fi
+    grep -q "Remote I/O error" "$temp/profile-mismatch.err"
+    kill "$mock_pid"
+    wait "$mock_pid" 2>/dev/null || true
+    MACCTL_MOCK_POWER_PROFILES=1 MACCTL_MOCK_LEGACY_PROFILE=1 "$mock" &
+    mock_pid=$!
+    attempt=0
+    while ! "$client" power profile performance > /dev/null 2>&1; do
+        attempt=$((attempt + 1))
+        if [ "$attempt" -ge 50 ]; then exit 1; fi
+        sleep 0.02
+    done
+    "$client" power profile power-saver > "$temp/legacy-profile.txt"
+    grep -qx "Active power profile: power-saver" "$temp/legacy-profile.txt"
+    kill "$mock_pid"
+    wait "$mock_pid" 2>/dev/null || true
+    MACCTL_MOCK_POWER_PROFILES=1 MACCTL_PROFILE_DUPLICATE=1 "$mock" &
+    mock_pid=$!
+    attempt=0
+    while :; do
+        if "$client" power profile performance > "$temp/profile-duplicate.out" 2> "$temp/profile-duplicate.err"; then
+            echo "duplicate advertised profile unexpectedly succeeded" >&2
+            exit 1
+        fi
+        if grep -q "validation failed" "$temp/profile-duplicate.err"; then break; fi
+        attempt=$((attempt + 1))
+        if [ "$attempt" -ge 50 ]; then exit 1; fi
+        sleep 0.02
+    done
+    kill "$mock_pid"
+    wait "$mock_pid" 2>/dev/null || true
+    MACCTL_MOCK_POWER_PROFILES=1 MACCTL_PROFILE_MALFORMED=1 "$mock" &
+    mock_pid=$!
+    attempt=0
+    while :; do
+        if "$client" power profile performance > "$temp/profile-malformed.out" 2> "$temp/profile-malformed.err"; then
+            echo "malformed advertised profile unexpectedly succeeded" >&2
+            exit 1
+        fi
+        if grep -q "validation failed" "$temp/profile-malformed.err"; then break; fi
+        attempt=$((attempt + 1))
+        if [ "$attempt" -ge 50 ]; then exit 1; fi
+        sleep 0.02
+    done
+' sh "$tmp/macctl" "$tmp/macctl-bus" "$tmp"
 
 dbus-run-session -- sh -eu -c '
     client=$1

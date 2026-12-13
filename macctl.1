@@ -27,6 +27,9 @@ macctl \- read MacControl service status
 .B macctl power profiles
 [\fB--json\fR]
 .br
+.B macctl power profile
+.I NAME
+.br
 .B macctl fan status
 [\fB--json\fR]
 .br
@@ -60,6 +63,9 @@ returns the discovered graphics-device inventory from maccontrold. Runtime-suspe
 .PP
 .B macctl power profiles
 returns the current provider's advertised power-profile list and active profile. It is read-only; profile changes are not implemented in this command.
+.PP
+.B macctl power profile NAME
+validates the name against the active power-profiles-daemon provider, requests the change as the logged-in caller, and confirms the provider's observed active profile. The provider's authorization policy applies; the request may prompt through the desktop authorization agent. If the provider is absent, rejects the request, or does not report the requested result, the command fails. The setting is owned by power-profiles-daemon and is not stored in macfand configuration.
 .PP
 .B macctl sensors
 prints cached temperature sensor observations, validity, and sample age. Unavailable values remain unavailable and are never shown as zero.

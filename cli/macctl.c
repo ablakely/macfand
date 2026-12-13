@@ -1,4 +1,5 @@
 #define _GNU_SOURCE
+#include "power_profile.h"
 #include <errno.h>
 #include <inttypes.h>
 #include <math.h>
@@ -1613,6 +1614,7 @@ static void usage(FILE *out)
           "       macctl gpu|power|battery|display|keyboard|cpu [--json]\n"
           "       macctl gpu list [--json]\n"
           "       macctl power profiles [--json]\n"
+          "       macctl power profile NAME\n"
           "       macctl fan status [--json]\n"
           "       macctl fan profiles [--json]\n"
           "       macctl fan profile NAME\n"
@@ -1636,6 +1638,14 @@ int main(int argc, char **argv)
     if (argc == 2 && !strcmp(argv[1], "--version")) {
         puts("macctl " MACCTL_VERSION);
         return 0;
+    }
+    if (argc >= 3 && !strcmp(argv[1], "power") &&
+        !strcmp(argv[2], "profile")) {
+        if (argc != 4 || strcmp(argv[2], "profile")) {
+            usage(stderr);
+            return 2;
+        }
+        return macctl_set_power_profile(argv[3]);
     }
     if (argc >= 2 && (!strcmp(argv[1], "gpu") || !strcmp(argv[1], "power") ||
         !strcmp(argv[1], "battery") || !strcmp(argv[1], "display") ||

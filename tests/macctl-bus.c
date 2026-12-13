@@ -11,6 +11,81 @@
 #define PLATFORM_BUS_NAME "org.maccontrol.Maccontrold1"
 #define PLATFORM_OBJECT_PATH "/org/maccontrol/Maccontrold1"
 #define PLATFORM_INTERFACE "org.maccontrol.Maccontrold1"
+#define PROFILE_BUS_NAME "org.freedesktop.UPower.PowerProfiles"
+#define PROFILE_OBJECT_PATH "/org/freedesktop/UPower/PowerProfiles"
+#define PROFILE_INTERFACE "org.freedesktop.UPower.PowerProfiles"
+
+static char active_power_profile[32] = "balanced";
+
+static int get_power_active(sd_bus *bus, const char *path,
+                            const char *interface, const char *property,
+                            sd_bus_message *reply, void *userdata,
+                            sd_bus_error *error)
+{
+    (void)bus; (void)path; (void)interface; (void)property;
+    (void)userdata; (void)error;
+    return sd_bus_message_append(reply, "s", active_power_profile);
+}
+
+static int set_power_active(sd_bus *bus, const char *path,
+                            const char *interface, const char *property,
+                            sd_bus_message *value, void *userdata,
+                            sd_bus_error *error)
+{
+    (void)bus; (void)path; (void)interface; (void)property; (void)userdata;
+    const char *profile = NULL;
+    int r = sd_bus_message_read(value, "s", &profile);
+    if (r <= 0 || !profile) return -EINVAL;
+    if (getenv("MACCTL_PROFILE_DENY")) {
+        sd_bus_error_set_const(error, "org.freedesktop.DBus.Error.AccessDenied",
+                               "mock profile authorization denied");
+        return -EACCES;
+    }
+    if (strcmp(profile, "balanced") && strcmp(profile, "performance") &&
+        strcmp(profile, "power-saver")) return -EINVAL;
+    if (getenv("MACCTL_PROFILE_MISMATCH"))
+        strcpy(active_power_profile, "balanced");
+    else
+        strcpy(active_power_profile, profile);
+    return 1;
+}
+
+static int get_power_profiles(sd_bus *bus, const char *path,
+                              const char *interface, const char *property,
+                              sd_bus_message *reply, void *userdata,
+                              sd_bus_error *error)
+{
+    (void)bus; (void)path; (void)interface; (void)property;
+    (void)userdata; (void)error;
+    static const char *profiles[] = {"balanced", "performance", "power-saver"};
+    size_t profile_count = sizeof(profiles) / sizeof(profiles[0]);
+    if (getenv("MACCTL_PROFILE_DUPLICATE")) profile_count++;
+    int r = sd_bus_message_open_container(reply, 'a', "a{sv}");
+    for (size_t i = 0; r >= 0 && i < profile_count; i++) {
+        const char *name = i < 3U ? profiles[i] : profiles[0];
+        const char *property = getenv("MACCTL_PROFILE_MALFORMED") && i == 0U
+            ? "Driver" : "Profile";
+        r = sd_bus_message_open_container(reply, 'a', "{sv}");
+        if (r >= 0) r = sd_bus_message_open_container(reply, 'e', "sv");
+        if (r >= 0) r = sd_bus_message_append(reply, "s", property);
+        if (r >= 0) r = sd_bus_message_open_container(reply, 'v', "s");
+        if (r >= 0) r = sd_bus_message_append(reply, "s", name);
+        if (r >= 0) r = sd_bus_message_close_container(reply);
+        if (r >= 0) r = sd_bus_message_close_container(reply);
+        if (r >= 0) r = sd_bus_message_close_container(reply);
+    }
+    if (r >= 0) r = sd_bus_message_close_container(reply);
+    return r;
+}
+
+static const sd_bus_vtable power_profile_vtable[] = {
+    SD_BUS_VTABLE_START(0),
+    SD_BUS_WRITABLE_PROPERTY("ActiveProfile", "s", get_power_active,
+                    set_power_active, 0, SD_BUS_VTABLE_PROPERTY_EMITS_CHANGE),
+    SD_BUS_PROPERTY("Profiles", "aa{sv}", get_power_profiles, 0,
+                    SD_BUS_VTABLE_PROPERTY_CONST),
+    SD_BUS_VTABLE_END
+};
 
 static int get_version(sd_bus_message *call, void *userdata, sd_bus_error *error)
 {
@@ -334,6 +409,19 @@ int main(void)
                                      PLATFORM_INTERFACE, platform_vtable, NULL);
     if (r >= 0 && getenv("MACCTL_MOCK_MACCONTROLD"))
         r = sd_bus_request_name(bus, PLATFORM_BUS_NAME, 0);
+    if (r >= 0 && getenv("MACCTL_MOCK_POWER_PROFILES")) {
+        const char *name = PROFILE_BUS_NAME;
+        const char *path = PROFILE_OBJECT_PATH;
+        const char *interface = PROFILE_INTERFACE;
+        if (getenv("MACCTL_MOCK_LEGACY_PROFILE")) {
+            name = "net.hadess.PowerProfiles";
+            path = "/net/hadess/PowerProfiles";
+            interface = "net.hadess.PowerProfiles";
+        }
+        r = sd_bus_add_object_vtable(bus, NULL, path, interface,
+                                     power_profile_vtable, NULL);
+        if (r >= 0) r = sd_bus_request_name(bus, name, 0);
+    }
     if (r < 0) {
         sd_bus_unref(bus);
         return 1;
