@@ -496,6 +496,30 @@ with open(sys.argv[1], encoding="utf-8") as stream:
 graphics = result["components"]["maccontrold"]["results"]["GetGraphicsDevices"]
 assert graphics["error"]["name"].endswith("InvalidReply")
 PY
+    kill "$mock_pid"
+    wait "$mock_pid" 2>/dev/null || true
+    MACCTL_MOCK_MACCONTROLD=1 MACCTL_POLICY_UNSUPPORTED=1 "$mock" &
+    mock_pid=$!
+    attempt=0
+    while :; do
+        "$client" cpu status --json > "$temp/platform-partial.json" || true
+        if grep -q "platform-test" "$temp/platform-partial.json"; then break; fi
+        attempt=$((attempt + 1))
+        if [ "$attempt" -ge 50 ]; then
+            echo "macctl did not observe the partial-provider fixture" >&2
+            cat "$temp/platform-partial.json" >&2
+            exit 1
+        fi
+        sleep 0.02
+    done
+    python3 - "$temp/platform-partial.json" <<PY
+import json, sys
+with open(sys.argv[1], encoding="utf-8") as stream:
+    result = json.load(stream)
+results = result["components"]["maccontrold"]["results"]
+assert results["GetCpuPowerStatus"] == {}
+assert results["GetPolicyOwnershipStatus"]["error"]["name"].endswith("Unsupported")
+PY
 ' sh "$tmp/macctl" "$tmp/macctl-bus" "$tmp"
 
 echo 'macctl private-bus tests PASS'

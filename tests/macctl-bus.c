@@ -280,6 +280,19 @@ static int platform_graphics(sd_bus_message *call, void *userdata,
     return platform_empty_array(call, "(sa{sv})");
 }
 
+static int platform_policy_status(sd_bus_message *call, void *userdata,
+                                  sd_bus_error *error)
+{
+    (void)userdata;
+    if (getenv("MACCTL_POLICY_UNSUPPORTED")) {
+        sd_bus_error_set_const(error,
+            "org.maccontrol.Maccontrold1.Error.Unsupported",
+            "no policy service provider is available");
+        return -EOPNOTSUPP;
+    }
+    return platform_properties(call, NULL, NULL);
+}
+
 static const sd_bus_vtable vtable[] = {
     SD_BUS_VTABLE_START(0),
     SD_BUS_METHOD("GetVersion", "", "ss", get_version, SD_BUS_VTABLE_UNPRIVILEGED),
@@ -305,7 +318,7 @@ static const sd_bus_vtable platform_vtable[] = {
     SD_BUS_METHOD("GetDisplayStatus", "", "a{sv}", platform_properties, SD_BUS_VTABLE_UNPRIVILEGED),
     SD_BUS_METHOD("GetPowerProfileStatus", "", "a{sv}", platform_properties, SD_BUS_VTABLE_UNPRIVILEGED),
     SD_BUS_METHOD("GetCpuPowerStatus", "", "a{sv}", platform_properties, SD_BUS_VTABLE_UNPRIVILEGED),
-    SD_BUS_METHOD("GetPolicyOwnershipStatus", "", "a{sv}", platform_properties, SD_BUS_VTABLE_UNPRIVILEGED),
+    SD_BUS_METHOD("GetPolicyOwnershipStatus", "", "a{sv}", platform_policy_status, SD_BUS_VTABLE_UNPRIVILEGED),
     SD_BUS_VTABLE_END
 };
 
