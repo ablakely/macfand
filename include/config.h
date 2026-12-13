@@ -15,6 +15,9 @@
 #ifndef HWMON_DIR
 #define HWMON_DIR		"/sys/class/hwmon"
 #endif
+#ifndef POWERSUPPLY_DIR
+#define POWERSUPPLY_DIR	"/sys/class/power_supply"
+#endif
 #define APPLESMC_ID		"applesmc"
 #define SENSKEY_MAXLEN	64
 #define MAXFANS         18

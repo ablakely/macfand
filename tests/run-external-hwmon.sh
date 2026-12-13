@@ -4,7 +4,10 @@ cd "$(dirname "$0")/.."
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT HUP INT TERM
 root="$tmp/hwmon"
-mkdir -p "$root/hwmon0" "$root/hwmon1/device" "$root/hwmon2/device/power"
+power="$tmp/power_supply"
+mkdir -p "$root/hwmon0" "$root/hwmon1/device" "$root/hwmon2/device/power" "$power/BAT0"
+echo Battery > "$power/BAT0/type"
+echo 255 > "$power/BAT0/temp"
 
 cat > "$root/hwmon0/name" <<'EOF'
 coretemp
@@ -49,6 +52,7 @@ EOF
 
 cc -std=gnu99 -Wall -Wextra ${CFLAGS:-} -Iinclude \
     "-DHWMON_DIR=\"$root\"" \
+    "-DPOWERSUPPLY_DIR=\"$power\"" \
     tests/external-hwmon.c src/applesmc.c src/control.c src/util.c -lm ${LDFLAGS:-} \
     -Wl,--wrap=read -o "$tmp/test"
 "$tmp/test"

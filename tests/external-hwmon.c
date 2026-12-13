@@ -176,6 +176,26 @@ int main(void)
     calc_fan(&smc, cfg);
     assert(smc.fans[0].speed == 6000);
 
+    /* The power-supply ABI reports temperature in tenths of a degree C. */
+    strcpy(profile.fanctrl[0].sensors[0], "power_supply:BAT0:temp");
+    assert(scan_sensors(&smc, cfg) == 0);
+    struct sensor *battery = sensor_for(&smc, "power_supply:BAT0:temp");
+    assert(battery && battery->power_supply_sensor);
+    read_sensors(&smc, cfg);
+    assert(battery->valid && battery->value == 25.5f);
+    calc_fan(&smc, cfg);
+    assert(smc.fans[0].speed == 2000);
+    char battery_temp[PATH_MAX];
+    join_path(battery_temp, sizeof(battery_temp), battery->hwmon_path, "temp");
+    put(battery_temp, "bad-temperature\n");
+    read_sensors(&smc, cfg);
+    assert(!battery->valid);
+    calc_fan(&smc, cfg);
+    assert(smc.fans[0].speed == 6000);
+    assert(unlink(battery_temp) == 0);
+    read_sensors(&smc, cfg);
+    assert(!battery->valid && isnan(battery->value));
+
     free(smc.fans);
     free(smc.sensors);
     puts("external hwmon provider tests PASS");

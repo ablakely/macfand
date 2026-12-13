@@ -31,6 +31,7 @@ struct sensor
     float value;
     bool valid;
     bool external_hwmon;
+    bool power_supply_sensor;
     bool hwmon_identity_valid;
     bool require_runtime_active;
     uint64_t last_valid_usec;

@@ -299,6 +299,7 @@ int main(void)
     const char *expected_capabilities[] = {
         "fan.control", "fan.actual-rpm", "fan.actual-rpm-freshness", "fan.sensor-groups",
         "sensor.temperature", "sensor.observation-age", "sensor.external-hwmon",
+        "sensor.power-supply-temperature",
         "thermal.emergency-override",
         "thermal.history", "fan.profile-selection", "config.reload", "fan.diagnostic-events"
     };
