@@ -56,6 +56,7 @@ struct fan_reading {
     int maximum_rpm;
     bool rpm_valid;
     bool controlled;
+    bool telemetry_seen;
     uint64_t rpm_age_usec;
 };
 
@@ -643,6 +644,13 @@ static int read_fan_rows(sd_bus_message *reply, struct fan_reading *fans,
             return -1;
         }
         if (telemetry) {
+            if (fans[index].telemetry_seen) {
+                set_error(error_name, error_name_size, error_message, error_message_size,
+                          "org.maccontrol.Macfand1.Error.InvalidReply",
+                          "fan telemetry contains a duplicate fan ID");
+                return -1;
+            }
+            fans[index].telemetry_seen = true;
             fans[index].actual_rpm = rpm;
             fans[index].rpm_valid = valid;
             fans[index].rpm_age_usec = age;
@@ -693,6 +701,14 @@ static int collect_fans(struct fan_reading *fans, size_t *count,
         sd_bus_message_unref(reply);
         reply = NULL;
         sd_bus_error_free(&error);
+    }
+    for (size_t i = 0; i < *count; i++) {
+        if (!fans[i].telemetry_seen) {
+            set_error(error_name, error_name_size, error_message, error_message_size,
+                      "org.maccontrol.Macfand1.Error.InvalidReply",
+                      "fan telemetry omitted a known fan ID");
+            break;
+        }
     }
 done:
     sd_bus_message_unref(reply);

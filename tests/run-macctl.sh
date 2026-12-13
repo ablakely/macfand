@@ -158,6 +158,52 @@ assert platform["api_major"] is None
 assert "not implemented" in platform["error"]["message"]
 PY
 
+    kill "$mock_pid"
+    wait "$mock_pid" 2>/dev/null || true
+    MACCTL_DUPLICATE_FAN_TELEMETRY=1 "$mock" &
+    mock_pid=$!
+    attempt=0
+    while :; do
+        "$client" fan status --json > "$temp/duplicate-fan-telemetry.json"
+        if grep -q "InvalidReply" "$temp/duplicate-fan-telemetry.json"; then break; fi
+        attempt=$((attempt + 1))
+        if [ "$attempt" -ge 50 ]; then
+            echo "macctl did not reject duplicate fan telemetry" >&2
+            cat "$temp/duplicate-fan-telemetry.json" >&2
+            exit 1
+        fi
+        sleep 0.02
+    done
+    python3 - "$temp/duplicate-fan-telemetry.json" <<PY
+import json, sys
+with open(sys.argv[1], encoding="utf-8") as stream:
+    result = json.load(stream)
+assert result["fans"] is None
+assert result["error"]["name"].endswith("InvalidReply")
+PY
+    kill "$mock_pid"
+    wait "$mock_pid" 2>/dev/null || true
+    MACCTL_MISSING_FAN_TELEMETRY=1 "$mock" &
+    mock_pid=$!
+    attempt=0
+    while :; do
+        "$client" fan status --json > "$temp/missing-fan-telemetry.json"
+        if grep -q "InvalidReply" "$temp/missing-fan-telemetry.json"; then break; fi
+        attempt=$((attempt + 1))
+        if [ "$attempt" -ge 50 ]; then
+            echo "macctl did not reject missing fan telemetry" >&2
+            cat "$temp/missing-fan-telemetry.json" >&2
+            exit 1
+        fi
+        sleep 0.02
+    done
+    python3 - "$temp/missing-fan-telemetry.json" <<PY
+import json, sys
+with open(sys.argv[1], encoding="utf-8") as stream:
+    result = json.load(stream)
+assert result["fans"] is None
+assert result["error"]["name"].endswith("InvalidReply")
+PY
     "$client" --bad >/dev/null 2>&1 && exit 1 || code=$?
     [ "${code:-0}" -eq 2 ]
     kill "$mock_pid"

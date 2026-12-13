@@ -91,9 +91,12 @@ static int get_fan_telemetry(sd_bus_message *call, void *userdata, sd_bus_error 
     if (r >= 0) r = sd_bus_message_open_container(reply, 'r', "iibt");
     if (r >= 0) r = sd_bus_message_append(reply, "iibt", 1, 3180, 1, (uint64_t)2000);
     if (r >= 0) r = sd_bus_message_close_container(reply);
-    if (r >= 0) r = sd_bus_message_open_container(reply, 'r', "iibt");
-    if (r >= 0) r = sd_bus_message_append(reply, "iibt", 2, 0, 0, UINT64_MAX);
-    if (r >= 0) r = sd_bus_message_close_container(reply);
+    if (!getenv("MACCTL_MISSING_FAN_TELEMETRY")) {
+        if (r >= 0) r = sd_bus_message_open_container(reply, 'r', "iibt");
+        int second_id = getenv("MACCTL_DUPLICATE_FAN_TELEMETRY") ? 1 : 2;
+        if (r >= 0) r = sd_bus_message_append(reply, "iibt", second_id, 0, 0, UINT64_MAX);
+        if (r >= 0) r = sd_bus_message_close_container(reply);
+    }
     if (r >= 0) r = sd_bus_message_close_container(reply);
     if (r >= 0) r = sd_bus_send(sd_bus_message_get_bus(call), reply, NULL);
     sd_bus_message_unref(reply);
