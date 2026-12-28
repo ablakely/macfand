@@ -1,5 +1,18 @@
 # Macfand and MacControl Roadmap
 
+## MacPro6,1 physical idle qualification and safety follow-up (2026-12-28)
+
+[Physical idle qualification and defect audit](docs/macpro6-1-idle-qualification-2026-12-28.md) records owner-operated tests on stock Debian 13 / kernel 6.12.122, at macfand `6cd9e31`: 1052 RPM requested, 790 RPM initial, 1051 RPM final (−1 RPM), followed by SIGINT readback `manual=0, output=790, input=790`. This is a limited idle-control/restoration result, not full thermal qualification. Named synthetic groups passed in the supplied output, but final suite exit/marker was not captured.
+
+- [ ] **MP61-01 (safety priority):** remove silent 100-index sensor truncation; qualify complete discovery, high-index emergency and missing-required-sensor behavior, external provider capacity, D-Bus inventory and fail-closed error handling with synthetic fixtures.
+- [ ] **MP61-02/03:** correct level-2 verbose cursor overwrite and unavailable formatting; reproduce the duplicate unit suffix in terminal rendering before assigning its exact cause. Cover plain and PTY output.
+- [ ] **MP61-04:** correct the misleading average-control debug message and verify effective mapped-peak versus average policy.
+- [ ] **MP61-05:** qualify exact sensor aliases/descriptions and keep unknown/invalid observations explicit; map both physical GPU PCI identities and preserve PSU/PCIe monitoring.
+- [ ] Complete the full synthetic regression suite and capture exit status before any further physical daemon test.
+- [ ] Establish source-backed model-specific thermal abort boundaries, independent monitoring, reviewed exact test plan and separate owner approval per [physical qualification procedure](docs/physical-qualification.md). Repeat idle and restoration only after safety fixes; then separately qualify bounded ordinary CPU/single/dual-GPU workloads, lifecycle/service and eventual CellGridOS integration. Keep service disabled until acceptance.
+
+Documentation only; no runtime or profile changes. All earlier acceptance criteria remain in force.
+
 ## macctl per-session display topology (2026-12-13)
 
 The owner-created [ablakely/maccontrold](https://github.com/ablakely/maccontrold) is an authorized development target; keep work on its feature branch and preserve `main`. Its per-user `maccontrold-session` API publishes `org.maccontrol.Maccontrold.Session.S_<lowercase-hex-session-id>` with `GetDisplayTopology() -> (a{sv})`. `macctl display topology [--json]` now routes to that caller's logind session service on the user bus, rather than making a privileged system-service call. JSON schema version 1 marks service availability separately and retains the API major and typed topology; invalid/missing caller session identity, absent service, stale provider response, and malformed/oversized reply remain explicit errors. Calls use the existing two-second bound and do not mutate display state or require sudo.
