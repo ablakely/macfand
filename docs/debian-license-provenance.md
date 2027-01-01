@@ -10,6 +10,22 @@ and macfanctl.c, attributed to Mikael Strom (2010); the historical
 also records GPLv3. That packaging was removed in the 2022 source cleanup.
 The new Debian packaging was written independently using the current Makefile.
 
+## Fork chronology
+
+- [7640b3e7](https://github.com/ablakely/macfand/commit/7640b3e70accb16d1e0d820d5f8cbf1071ff2772), 2022-06-25: first fork changes modify the original GPL-covered control.c and control.h to support more fans and sensors.
+- [c8517a8](https://github.com/ablakely/macfand/commit/c8517a8538f18a02880c498ccc51ee6425182308), 2022-06-26: MIT LICENSE was introduced before the documented major rewrite.
+- [b29cd716](https://github.com/ablakely/macfand/commit/b29cd716f4d5e48801b8dd583835d210a39badbe), 2022-06-28: major recoding includes new files and Git-recorded renames of inherited config.c, control.c and daemon sources.
+- [a9db0281](https://github.com/ablakely/macfand/commit/a9db028194a8a6e1856de3d9b652076db900569e), 2022-07-03: the beta substantially replaces the inherited implementations. This establishes development chronology, not independent authorship of every element.
+
+The conservative proposed resolution is to review distribution of the combined
+derived program under GPL-3.0-or-later, restoring applicable upstream
+attribution, retaining existing MIT notices/grants on independently licensed
+contributions, and aligning package metadata. GPLv3 section 5 describes
+conditions for distribution of modified covered source; MIT/Expat terms are
+GPL-compatible according to the FSF. The maintainer must decide whether to
+adopt this route or establish another rights/provenance basis before
+publication. No license has been changed by this review.
+
 ## Initial comparison at 7cb75bb
 
 - The legacy [init.d](../init.d) script matches the retrieved historical script text
