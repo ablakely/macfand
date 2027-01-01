@@ -20,7 +20,7 @@ calculation and the upstream Makefile. No physical fan controls are touched.
 
 ## Preparation status
 
-The draft changelog parses as version 2.0.0-1 (UNRELEASED); shell syntax and rule dry-runs were checked. The preparation environment lacked `/var/lib/dpkg/status` and the required development packages, so `dpkg-buildpackage` stopped at dependency checks. No Debian binary build or lifecycle test is claimed. The first operator build on Debian reached the daemon/private-bus test and stopped. That test invokes `gdbus`, supplied by `libglib2.0-bin`; the dependency and an explicit prerequisite diagnostic were added. A rerun is required.
+The draft changelog parses as version 2.0.0-1 (UNRELEASED); shell syntax and rule dry-runs were checked. The preparation environment lacked `/var/lib/dpkg/status` and the required development packages, so `dpkg-buildpackage` stopped at dependency checks. No Debian binary build or lifecycle test is claimed. The first operator build on Debian reached the daemon/private-bus test and stopped. That test invokes `gdbus`, supplied by `libglib2.0-bin`; the dependency and an explicit prerequisite diagnostic were added. The next operator build passed the daemon tests and failed unit verification because the empty staging root lacked `sysinit.target`. This was reproduced with systemd 257; inert base targets in that root allow the original verification command to succeed. The fixture was corrected without relaxing checks or accessing the host service manager. A full rerun remains required.
 
 ## Qualification before publishing
 
