@@ -28,6 +28,8 @@ readelf -d "$root/usr/bin/macfand" | grep -q 'libsystemd.so'
 [ ! -e "$root/usr/bin/macctl" ]
 cmp macfand.conf "$root/etc/macfand.conf"
 grep -Fxq /etc/macfand.conf "$tmp/control/conffiles"
+[ -x "$tmp/control/prerm" ]
+grep -Fq 'PID file exists' "$tmp/control/prerm"
 diff -qr machines "$root/usr/share/macfand/machines"
 grep -Fxq 'ExecStart=/usr/bin/macfand -n -d' "$root/usr/lib/systemd/system/macfand.service"
 [ -f "$root/usr/share/dbus-1/system.d/org.maccontrol.Macfand1.conf" ]

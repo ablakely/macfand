@@ -1,0 +1,30 @@
+#!/bin/sh
+set -e
+
+# Removal must not leave a daemon running with its package files removed.
+# Do not stop or restart a cooling controller on the administrator's behalf.
+if [ "$1" = remove ]; then
+    if [ -d /run/systemd/system ]; then
+        state=$(systemctl show --property=ActiveState --value macfand.service) || {
+            echo 'Cannot verify macfand service state; refusing package removal.' >&2
+            exit 1
+        }
+        case "$state" in
+            inactive|failed) ;;
+            *)
+                echo 'macfand is not stopped; follow the firmware handoff procedure before removal.' >&2
+                exit 1
+                ;;
+        esac
+    fi
+    # The packaged daemon holds this PID file for its lifetime, including
+    # foreground operation. A stale or uncertain file also needs review.
+    if [ -e /var/run/macfand.pid ] || [ -L /var/run/macfand.pid ]; then
+        echo 'macfand PID file exists; verify the daemon is stopped and firmware control restored before removal.' >&2
+        exit 1
+    fi
+fi
+
+#DEBHELPER#
+
+exit 0

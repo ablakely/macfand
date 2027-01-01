@@ -13,6 +13,7 @@ override_dh_auto_build:
 override_dh_auto_test:
 ifeq (,$(filter nocheck,$(DEB_BUILD_OPTIONS)))
 	# The fixtures use their own compiler flags and isolated hardware/bus mocks.
+	sh tests/run-deb-prerm.sh
 	env -u CFLAGS -u CPPFLAGS -u LDFLAGS sh tests/run-all.sh
 	# run-install.sh finishes with a standalone build. Rebuild the packaged variant.
 	$(MAKE) clean

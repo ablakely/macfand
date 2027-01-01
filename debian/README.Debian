@@ -13,6 +13,12 @@ Old configuration paths may need to be updated manually. Ensure only one
 fan controller is active. See /usr/share/doc/macfand/docs/physical-qualification.md
 and safety-failure-modes.md (documentation may be compressed).
 
+Removal is refused while the service may be running or its PID file is
+present. Before uninstalling, follow the physical qualification procedure
+to stop any running instance and independently verify firmware fan control.
+The package does not automatically stop the daemon. Investigate any stale
+PID file before proceeding.
+
 The optional polkitd package permits authorized profile and reload requests.
 The daemon can continue operating without a D-Bus client or system bus.
 No physical control or broad hardware qualification is implied by this package.
