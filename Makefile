@@ -6,7 +6,7 @@
 # macfand
 # Aaron Blakely, June 2022
 
-VERSION = 1.1.0b
+VERSION = 2.0.0
 MACCTL_VERSION = 0.1.0
 PREFIX = /usr
 MANPREFIX = $(PREFIX)/share/man
@@ -68,7 +68,7 @@ install:
 	mkdir -p $(DESTDIR)$(MACHINES_DIR)
 	cp -a machines/* $(DESTDIR)$(MACHINES_DIR)
 	mkdir -p $(DESTDIR)$(DOCDIR)/docs
-	install -m 644 README.md ROADMAP.md $(DESTDIR)$(DOCDIR)/
+	install -m 644 README.md ROADMAP.md CHANGELOG.md $(DESTDIR)$(DOCDIR)/
 	for doc in docs/*.md; do install -m 644 "$$doc" $(DESTDIR)$(DOCDIR)/docs/; done
 	mkdir -p $(DESTDIR)$(LICENSEDIR)
 	install -m 644 LICENSE $(DESTDIR)$(LICENSEDIR)/
@@ -93,7 +93,7 @@ uninstall:
 	rm -f $(DESTDIR)$(PREFIX)/lib/systemd/system/macfand.service
 	rm -f $(DESTDIR)$(PREFIX)/share/polkit-1/actions/org.maccontrol.macfand.policy
 	rm -f $(DESTDIR)$(PREFIX)/share/dbus-1/system.d/org.maccontrol.Macfand1.conf
-	rm -f $(DESTDIR)$(DOCDIR)/README.md $(DESTDIR)$(DOCDIR)/ROADMAP.md
+	rm -f $(DESTDIR)$(DOCDIR)/README.md $(DESTDIR)$(DOCDIR)/ROADMAP.md $(DESTDIR)$(DOCDIR)/CHANGELOG.md
 	rm -f $(DESTDIR)$(DOCDIR)/docs/*.md
 	rm -f $(DESTDIR)$(LICENSEDIR)/LICENSE
 

@@ -1,5 +1,7 @@
 # macfand 
-Fan control daemon for Apple Computers running Linux through the applesmc kernel module.
+Fan control daemon for Apple computers running Linux through the applesmc kernel module.
+
+**2.0.0 release preparation (not yet stable):** see the [changelog](CHANGELOG.md), [release audit and upgrade notes](docs/release-2.0.0.md), and [MacPro6,1 idle qualification](docs/macpro6-1-idle-qualification-2026-12-28.md). Release is blocked pending the sensor-discovery correction and passing CI.
 
 ## Configuration
 See the [Configuration](https://github.com/ablakely/macfand/wiki/Configuration) wiki page
@@ -19,11 +21,11 @@ See the [safety and failure-mode behavior](docs/safety-failure-modes.md), [D-Bus
     make
     sudo make install
 
-Installation leaves the service inactive and preserves an existing `/etc/macfand.conf`. This development branch is not physically qualified. Do not start macfand alongside another fan controller. Review the [physical qualification procedure](docs/physical-qualification.md) and obtain separate authorization before any physical fan-control run.
+Installation leaves the service inactive and preserves an existing `/etc/macfand.conf`. The current candidate has only limited historical physical evidence; it is not generally qualified for unattended use. Do not start macfand alongside another fan controller. Review the [physical qualification procedure](docs/physical-qualification.md) and obtain separate authorization before any physical fan-control run.
 
 ## Compatibility
 
-See [Compatibility.md](https://github.com/ablakely/macfand/blob/master/Compatibility.md)
+See [Compatibility.md](https://github.com/ablakely/macfand/blob/master/Compatibility.md). Historical reports are not qualification of version 2.0.0.
 
 ## libconfig
 macfand requires [libconfig](http://hyperrealm.github.io/libconfig/) which is available on many distrobutions.

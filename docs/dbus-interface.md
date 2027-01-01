@@ -1,5 +1,7 @@
 # macfand D-Bus interface (API 1)
 
+The planned daemon release 2.0.0 retains D-Bus API major 1; daemon and interface versions are independent.
+
 ## Identity
 
 - System bus name: `org.maccontrol.Macfand1`

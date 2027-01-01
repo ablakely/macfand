@@ -3,7 +3,7 @@
 # Maintainer: Aaron Blakely <aaron@ephasic.org>
 pkgname=macfand-git
 _pkgname=macfand
-pkgver=1.1.r171.9f593d3
+pkgver=2.0.0
 pkgrel=1
 pkgdesc="Mac fan control daemon"
 arch=(x86_64 i686)
@@ -21,7 +21,10 @@ md5sums=('SKIP')
 
 pkgver() {
     cd "$srcdir/${_pkgname}"
-    printf "1.1.r%s.%s" "$(git rev-list --count HEAD)" "$(git rev-parse --short HEAD)"
+    local version
+    version=$(sed -n 's/^VERSION = //p' Makefile)
+    [ -n "$version" ] || return 1
+    printf "%s.r%s.%s" "$version" "$(git rev-list --count HEAD)" "$(git rev-parse --short HEAD)"
 }
 
 build() {
@@ -42,6 +45,9 @@ package() {
     install -Dm644 LICENSE "$pkgdir/usr/share/licenses/$pkgname/LICENSE"
     install -Dm644 README.md "$pkgdir/usr/share/doc/$pkgname/README.md"
     install -Dm644 ROADMAP.md "$pkgdir/usr/share/doc/$pkgname/ROADMAP.md"
+    install -Dm644 CHANGELOG.md "$pkgdir/usr/share/doc/$pkgname/CHANGELOG.md"
+    install -Dm644 docs/release-2.0.0.md "$pkgdir/usr/share/doc/$pkgname/docs/release-2.0.0.md"
+    install -Dm644 docs/macpro6-1-idle-qualification-2026-12-28.md "$pkgdir/usr/share/doc/$pkgname/docs/macpro6-1-idle-qualification-2026-12-28.md"
     install -Dm644 docs/safety-failure-modes.md \
         "$pkgdir/usr/share/doc/$pkgname/docs/safety-failure-modes.md"
     install -Dm644 docs/dbus-interface.md \
