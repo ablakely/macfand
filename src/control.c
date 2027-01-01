@@ -65,6 +65,7 @@ static int write_int(const char *path, int value)
 
 int restore_fans(struct applesmc *smc)
 {
+    if (smc->macsmc_readonly) return -1; /* no unqualified restore writes */
     int failed = 0;
     for (int i = 0; i < smc->fan_cnt; i++) {
         struct fan *f = &smc->fans[i];
@@ -202,6 +203,12 @@ void calc_fan(struct applesmc *smc, struct mfdconfig cfg)
 int set_fan(struct applesmc *smc, struct mfdconfig cfg)
 {
     (void)cfg;
+    if (smc->macsmc_readonly) {
+        fprintf(stderr, "macsmc_hwmon fan control is not qualified; refusing writes\n");
+        smc->control_fault = true;
+        smc->control_fault_reason = MACFAND_FAULT_MODE_UNEXPECTED;
+        return -1;
+    }
     smc->control_fault = false;
     smc->control_fault_reason = MACFAND_FAULT_NONE;
     smc->control_fault_fan_id = 0;

@@ -77,7 +77,7 @@ static int attr(char *path, const char *base, const char *fmt, int n)
     return path_join(path, PATH_MAX, base, name);
 }
 
-static int smc_name(const char *base)
+static int hwmon_name_is(const char *base, const char *expected)
 {
     char path[PATH_MAX], name[64];
     if (!path_join(path, sizeof(path), base, "name")) return 0;
@@ -87,14 +87,14 @@ static int smc_name(const char *base)
     fclose(fp);
     if (!ok) return 0;
     name[strcspn(name, "\r\n")] = 0;
-    return strcmp(name, APPLESMC_ID) == 0;
+    return strcmp(name, expected) == 0;
 }
 
 int applesmc_path_valid(const struct applesmc *smc)
 {
     struct stat st;
     return smc && smc->path[0] && smc->hwmon_identity_valid &&
-        smc_name(smc->path) && stat(smc->path, &st) == 0 &&
+        hwmon_name_is(smc->path, smc->macsmc_readonly ? "macsmc_hwmon" : APPLESMC_ID) && stat(smc->path, &st) == 0 &&
         st.st_dev == smc->hwmon_dev && st.st_ino == smc->hwmon_ino;
 }
 
@@ -167,8 +167,8 @@ int find_applesmc(struct applesmc *smc)
         if (!path_join(base, sizeof(base), HWMON_DIR, ent->d_name) ||
             !path_join(legacy, sizeof(legacy), base, "device")) continue;
         const char *selected = NULL;
-        if (smc_name(base) && countFans(base)) selected = base;
-        else if (smc_name(legacy) && countFans(legacy)) selected = legacy;
+        if (hwmon_name_is(base, APPLESMC_ID) && countFans(base)) selected = base;
+        else if (hwmon_name_is(legacy, APPLESMC_ID) && countFans(legacy)) selected = legacy;
         if (!selected) continue;
         strlcpy(smc->path, selected, sizeof(smc->path));
         break;
@@ -229,6 +229,93 @@ int find_applesmc(struct applesmc *smc)
     }
     return 0;
 fail:
+    free(smc->fans); free(smc->sensors);
+    smc->fans = NULL; smc->sensors = NULL;
+    smc->fan_cnt = smc->sensor_cnt = 0;
+    smc->path[0] = 0;
+    smc->hwmon_identity_valid = false;
+    return -1;
+}
+
+/* PR #20 (DrFedarov) reported a distinct macsmc_hwmon device and
+ * parenthesized SMC labels. Start with read-only discovery: fanN_target
+ * reads the requested RPM, NOT a trustworthy manual/automatic indicator.
+ * Never fall back to this path from the daemon until ownership is qualified. */
+int find_macsmc_hwmon_readonly(struct applesmc *smc)
+{
+    if (!smc || smc->fans || smc->sensors || smc->path[0]) return -1;
+    smc->macsmc_readonly = true;
+    DIR *dir = opendir(HWMON_DIR);
+    if (!dir) return -1;
+    struct dirent *ent;
+    char base[PATH_MAX], path[PATH_MAX];
+    int matches = 0;
+    while ((ent = readdir(dir))) {
+        if (strncmp(ent->d_name, "hwmon", 5) ||
+            !path_join(base, sizeof(base), HWMON_DIR, ent->d_name) ||
+            !hwmon_name_is(base, "macsmc_hwmon")) continue;
+        matches++;
+        if (matches == 1) strlcpy(smc->path, base, sizeof(smc->path));
+    }
+    int close_error = closedir(dir);
+    if (matches != 1 || close_error) goto fail;
+    struct stat identity;
+    if (stat(smc->path, &identity) < 0) goto fail;
+    smc->hwmon_dev = identity.st_dev;
+    smc->hwmon_ino = identity.st_ino;
+    smc->hwmon_identity_valid = true;
+    smc->fans = calloc(MAXFANS, sizeof(*smc->fans));
+    smc->sensors = calloc(MAX_SENSOR_INVENTORY, sizeof(*smc->sensors));
+    if (!smc->fans || !smc->sensors) goto fail;
+    /* Inventory all reported fan minima, rejecting holes and overflow rather
+     * than silently ignoring an attribute with a high numeric index. */
+    DIR *fan_dir = opendir(smc->path);
+    if (!fan_dir) goto fail;
+    int inventory_count = 0, inventory_bad = 0;
+    bool seen[MAXFANS + 1] = {0};
+    while ((ent = readdir(fan_dir))) {
+        const char *name = ent->d_name;
+        size_t len = strlen(name);
+        if (len < 8 || strncmp(name, "fan", 3) || strcmp(name + len - 4, "_min"))
+            continue;
+        char *end;
+        errno = 0;
+        long id = strtol(name + 3, &end, 10);
+        if (errno || !isdigit((unsigned char)name[3]) ||
+            strcmp(end, "_min") || id <= 0 || id > MAXFANS || seen[id]) {
+            inventory_bad = 1;
+            break;
+        }
+        seen[id] = true;
+        inventory_count++;
+    }
+    if (closedir(fan_dir) || inventory_bad || !inventory_count) goto fail;
+    for (int i = 1; i <= inventory_count; i++) {
+        if (!seen[i]) goto fail;
+        int lo, hi, actual, target;
+        if (!attr(path, smc->path, "fan%d_min", i)) goto fail;
+        if (!read_int(path, &lo) ||
+            !attr(path, smc->path, "fan%d_max", i) || !read_int(path, &hi) ||
+            lo <= 0 || hi <= lo) goto fail;
+        struct fan *fan = &smc->fans[smc->fan_cnt];
+        fan->id = i;
+        fan->min_rpm = lo;
+        fan->max_rpm = hi;
+        if (!attr(fan->input_path, smc->path, "fan%d_input", i) ||
+            !read_int(fan->input_path, &actual) || actual < 0 || actual > hi ||
+            !attr(fan->out_path, smc->path, "fan%d_target", i) ||
+            !read_int(fan->out_path, &target) || target < 0 || target > hi)
+            goto fail;
+        fan->actual_rpm = actual;
+        fan->actual_valid = true;
+        /* Target observation is not proof of ownership. */
+        fan->last_target = target;
+        smc->fan_cnt++;
+    }
+    if (!smc->fan_cnt || !applesmc_path_valid(smc)) goto fail;
+    return 0;
+fail:
+    fprintf(stderr, "Incomplete or ambiguous macsmc_hwmon inventory; no fan writes attempted\n");
     free(smc->fans); free(smc->sensors);
     smc->fans = NULL; smc->sensors = NULL;
     smc->fan_cnt = smc->sensor_cnt = 0;
@@ -526,6 +613,26 @@ static int read_external_hwmon(struct applesmc *smc, struct sensor *sensor, int 
     return 1;
 }
 
+/* Downstream PR #20 reports labels such as "GPU Die Temperature (TG0D)".
+ * Match only an explicit four-character suffix, preserving case. Other
+ * labels are literal identifiers, not guessed SMC keys. */
+static int macsmc_sensor_key(const char *label, char *key, size_t size)
+{
+    size_t len = strlen(label);
+    if (len >= 6 && label[len - 6] == '(' && label[len - 1] == ')') {
+        const char *p = label + len - 5;
+        int valid = 1;
+        for (int j = 0; j < 4; j++)
+            if (!isalnum((unsigned char)p[j])) valid = 0;
+        if (valid && size >= 5) {
+            memcpy(key, p, 4);
+            key[4] = 0;
+            return 1;
+        }
+    }
+    return strlcpy(key, label, size) < size;
+}
+
 int scan_sensors(struct applesmc *smc, struct mfdconfig cfg)
 {
     if (!smc || !smc->sensors || !cfg.profile || !cfg.profile->defaultcfg) {
@@ -539,7 +646,7 @@ int scan_sensors(struct applesmc *smc, struct mfdconfig cfg)
     if (count <= 0 || !applesmc_path_valid(smc)) goto incomplete;
     for (int n = 0; n < count; n++) {
         int i = channels[n].index;
-        char path[PATH_MAX], label[SENSKEY_MAXLEN];
+        char path[PATH_MAX], label[256];
         if (channels[n].attrs != (CHANNEL_INPUT | CHANNEL_LABEL) ||
             !attr(path, smc->path, "temp%d_input", i) || access(path, R_OK))
             goto incomplete;
@@ -549,8 +656,12 @@ int scan_sensors(struct applesmc *smc, struct mfdconfig cfg)
         s->value = NAN;
         strlcpy(s->fname, path, sizeof(s->fname));
         if (!attr(path, smc->path, "temp%d_label", i) ||
-            !read_sensor_label(path, label, sizeof(label))) goto incomplete;
-        strlcpy(s->key, label, sizeof(s->key));
+            !read_sensor_label(path, label, smc->macsmc_readonly ? sizeof(label) : SENSKEY_MAXLEN))
+            goto incomplete;
+        if (smc->macsmc_readonly) {
+            if (!macsmc_sensor_key(label, s->key, sizeof(s->key))) goto incomplete;
+            printf("macsmc label %d: %s\n", i, label);
+        } else strlcpy(s->key, label, sizeof(s->key));
         for (int j = 0; j < cfg.blacklist_cnt; j++)
             if (!strcmp(s->key, cfg.blacklist[j])) s->blacklisted = true;
         for (int j = 0; j < cfg.profile->defaultcfg->blacklist_cnt; j++)

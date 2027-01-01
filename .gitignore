@@ -1,5 +1,6 @@
 macfand
 macctl
+macsmc-probe
 build/*
 .vscode
 .vscode/*

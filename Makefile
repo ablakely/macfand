@@ -46,6 +46,10 @@ $(EXEC): $(OBJECTS)
 macctl: cli/macctl.c cli/power_profile.c cli/power_profile.h
 	$(CC) $(CPPFLAGS) -DMACCTL_VERSION=\"$(MACCTL_VERSION)\" $(CFLAGS) $(shell pkg-config --cflags libsystemd) $(LDFLAGS) -o $@ cli/macctl.c cli/power_profile.c $(shell pkg-config --libs libsystemd)
 
+# Experimental read-only probe, not installed or linked to control.c.
+macsmc-probe: cli/macsmc-probe.c src/applesmc.c src/util.c include/applesmc.h include/config.h
+	$(CC) $(CPPFLAGS) $(CFLAGS) $(LDFLAGS) -o $@ cli/macsmc-probe.c src/applesmc.c src/util.c -lm
+
 $(OBJ)/%.o: $(SRC)/%.c | $(OBJ)
 	$(CC) $(CPPFLAGS) $(CFLAGS) -c $< -o $@
 
@@ -54,7 +58,7 @@ $(OBJ):
 
 
 clean:
-	rm -rf build macfand macctl
+	rm -rf build macfand macctl macsmc-probe
 
 install:
 	mkdir -p $(DESTDIR)$(PREFIX)/bin

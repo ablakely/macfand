@@ -101,6 +101,7 @@ struct applesmc
     dev_t  hwmon_dev;
     ino_t  hwmon_ino;
     bool   hwmon_identity_valid;
+    bool   macsmc_readonly; /* experimental discovery only; never acquire fans */
     char   detected_model_id[64];
     char   profile_model_id[32];
     int    sensor_cnt;
@@ -130,6 +131,7 @@ int countFans(char *basePath);
 int applesmc_path_valid(const struct applesmc *smc);
 int detect_apple_model(char *model_id, size_t model_id_size);
 int find_applesmc(struct applesmc *smc);
+int find_macsmc_hwmon_readonly(struct applesmc *smc);
 int scan_sensors(struct applesmc *smc, struct mfdconfig cfg);
 void read_sensors(struct applesmc *smc, struct mfdconfig cfg);
 
