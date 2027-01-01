@@ -30,7 +30,13 @@ override_dir=/run/systemd/system/macfand.service.d
 tmp=$(mktemp -d)
 dummy_started=0
 override_created=0
+stage=initialization
 cleanup() {
+    result=$?
+    if [ "$result" -ne 0 ]; then
+        printf 'Lifecycle test failed during %s (exit %s)\n' "$stage" "$result" >&2
+        systemctl show -p ActiveState -p SubState -p MainPID -p ExecMainStatus macfand.service >&2 || true
+    fi
     # Only stop the inert dummy that this test started, never a real daemon.
     if [ "$dummy_started" = 1 ]; then
         systemctl stop macfand.service || true
@@ -42,11 +48,13 @@ cleanup() {
     fi
     rm -rf "$tmp"
 }
-trap cleanup EXIT HUP INT TERM
+trap cleanup EXIT
+trap 'exit 130' HUP INT TERM
 active_state() { systemctl show --property=ActiveState --value macfand.service; }
 main_pid() { systemctl show --property=MainPID --value macfand.service; }
 disabled() { [ "$(systemctl is-enabled macfand.service 2>/dev/null || true)" = disabled ]; }
 
+stage=fresh-install
 sha256sum "$pkg"
 # Install the candidate and its dependencies, never starting macfand.
 apt-get -y install "$pkg"
@@ -54,6 +62,8 @@ apt-get -y install "$pkg"
 disabled
 [ -f /etc/macfand.conf ]
 printf '\n# local lifecycle qualification sentinel\n' >> /etc/macfand.conf
+echo 'Fresh install remained disabled and inactive: PASS'
+stage=upgrade-fixture
 
 # Repack the same payload with a higher version only for upgrade testing.
 # This is an ephemeral fixture, not a release or redistributable artifact.
@@ -65,6 +75,7 @@ dpkg-deb --root-owner-group --build "$tmp/upgrade" "$tmp/upgrade.deb"
 
 # Replace the daemon with an inert sleep process before testing active-unit
 # behavior. Never start the real macfand binary, even in the VM.
+stage=dummy-start
 mkdir "$override_dir"
 override_created=1
 cat > "$override_dir/90-vm-test.conf" <<'EOF'
@@ -85,10 +96,25 @@ case "$exec_start" in
 esac
 dummy_started=1
 systemctl start macfand.service
-[ "$(active_state)" = active ]
-pid=$(main_pid)
-[ "$pid" -gt 0 ]
-[ "$(readlink -f "/proc/$pid/exe")" = "$(readlink -f /usr/bin/sleep)" ]
+# Type=simple can report success before the process has executed sleep.
+# Wait for both the active state and the actual inert executable.
+expected_exe=$(readlink -f /usr/bin/sleep)
+i=0
+while :; do
+    pid=$(main_pid)
+    if [ "$(active_state)" = active ] && [ "$pid" -gt 0 ] &&
+       [ "$(readlink -f "/proc/$pid/exe" 2>/dev/null || true)" = "$expected_exe" ]; then
+        break
+    fi
+    i=$((i+1))
+    if [ "$i" -ge 100 ]; then
+        echo 'Inert dummy did not reach active sleep state in five seconds.' >&2
+        exit 1
+    fi
+    sleep 0.05
+done
+echo 'Inert service active: PASS'
+stage=upgrade
 
 # Upgrade must preserve configuration and not restart the active dummy.
 dpkg -i "$tmp/upgrade.deb"
@@ -97,6 +123,8 @@ grep -Fq 'local lifecycle qualification sentinel' /etc/macfand.conf
 [ "$(main_pid)" = "$pid" ]
 [ "$(active_state)" = active ]
 disabled
+echo 'Upgrade preserved configuration and dummy PID: PASS'
+stage=active-removal
 
 # Removing an active controller is prohibited by the candidate prerm.
 if dpkg -r macfand >"$tmp/removal.log" 2>&1; then
@@ -105,6 +133,8 @@ if dpkg -r macfand >"$tmp/removal.log" 2>&1; then
 fi
 grep -Fq 'macfand is not stopped' "$tmp/removal.log"
 [ "$(main_pid)" = "$pid" ]
+echo 'Active removal refused: PASS'
+stage=inactive-removal
 
 # Stop only the known dummy, then verify remove preserves config and purge
 # removes it. The override is cleaned up by the trap.
