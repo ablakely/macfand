@@ -1,6 +1,6 @@
 # Changelog
 
-## 2.0.0 — planned, not released
+## 2.0.0 — 2026-12-31
 
 Compared with the 1.x stable line:
 
@@ -13,7 +13,7 @@ Compared with the 1.x stable line:
 - Enumerate sparse temperatures by actual hwmon attributes instead of stopping at index 100; reject incomplete or oversized internal inventories and reserve slots for configured external channels. Verbose logging is append-only, uses one temperature formatter and prints unavailable values as N/A.
 - Synthetic regression fixtures for profiles, control interfaces, error paths, D-Bus/client lifecycle and staged packaging.
 
-Known limitations and open release gates are in [the release audit](docs/release-2.0.0.md). The MacPro6,1 sensor-index truncation correction passes focused synthetic fixtures, but full CI and physical follow-up remain pending; do not treat this candidate as stable. Independent per-model thermal qualification is still required. macsmc_hwmon/T2 support is not included.
+Known limitations and qualification evidence are in [the release audit](docs/release-2.0.0.md). The MacPro6,1 sensor-index truncation correction passes synthetic fixtures; the full local regression suite passed and initial operation was verified on MacBookPro11,5. GitHub Actions was unavailable; the maintainer accepted local evidence and deferred MacPro6,1 physical follow-up. Independent per-model thermal qualification is still required. macsmc_hwmon/T2 support is not included.
 
 ## 1.2 — 2025-09-11
 
