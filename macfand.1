@@ -5,7 +5,7 @@ macfand \- Fan control for Apple computers running Linux.
 .B macfand
 [\-nfhd]
 .SH DESCRIPTION
-macfand is a daemon that reads temperature sensors and adjust the fan(s) speed on Apple computers. macfand is configurable and logs temp and fan data to a file. macfand has 2 modes of operation for controlling a fan:
+macfand is a daemon that reads temperature sensors and adjusts fan speeds on Apple computers. macfand is configurable and logs temp and fan data to a file. macfand has 2 modes of operation for controlling a fan:
 
 
 .RS
@@ -16,8 +16,8 @@ macfand is a daemon that reads temperature sensors and adjust the fan(s) speed o
 \- Set speed based on peak temperature from a configured group of sensors
 .RE
 
-These modes can be configured per fan, using the latter listed method is preferred for desktop machines with more than 2 fans as it allows more fine tuning for quietness or cooling performance.  macfand uses profiles to
-provide a known working/tuned out of box experience, but allows for their presets to be overridden in the configuration file.
+These modes can be configured per fan. The latter method is preferred for desktop machines with more than 2 fans as it allows more fine-tuning for quietness or cooling performance.  macfand uses profiles to
+provide a known working/tuned out-of-the-box experience, but allows for their presets to be overridden in the configuration file.
 
 
 macfand requires the applesmc kernel module; legacy and modern hwmon attributes are detected by capability. Required unavailable readings force the affected software-controlled fan to its discovered maximum. Firmware automatic mode is available as a named profile. D-Bus support is optional; the system bus is not required for cooling. Consult the installed safety and physical qualification documents before activation.
@@ -25,7 +25,7 @@ macfand requires the applesmc kernel module; legacy and modern hwmon attributes 
 .SH OPTIONS
 .TP
 .B \-n 
-runs macfand the in foreground, logging to stdout.
+runs macfand in the foreground, logging to stdout.
 .TP
 .B \-f
 enables logging in Fahrenheit.

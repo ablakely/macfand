@@ -1,8 +1,8 @@
-macfand uses profiles configurations (located in the machines directory) to provide compatibility with many machines as well as the ability to tune the performance of the fans for lower decebals.
+macfand uses profile configurations (located in the machines directory) to provide compatibility with many machines as well as the ability to tune the performance of the fans for lower decibels.
 
 The statuses below are the project's historical hardware reports. They do not qualify this development branch's revised fan-control implementation. Every machine profile must be validated against the exact model, SMC, fan bounds, sensors, and kernel interface before physical control is enabled.
 
-| Device Identifer  | Confirmed | Untested  | Not Supported |
+| Device Identifier | Confirmed | Untested  | Not Supported |
 |-------------------|-----------|-----------|---------------|
 | macpro1,1         | ✅        |           |               |
 | macpro2,1         | ✅        |           |               |
