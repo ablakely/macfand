@@ -1,5 +1,12 @@
 # Macfand and MacControl Roadmap
 
+## Debian packaging (2026-12-31)
+
+- [ ] Qualify the draft macfand 2.0.0 Debian 13 amd64 package, including the full synthetic suite, binary contents, configuration preservation and service lifecycle in a disposable VM.
+- [ ] Review source-license provenance and attribution before publishing any Debian binary; retain all physical safety gates.
+
+See [Debian packaging](docs/debian-packaging.md) for the build and acceptance procedure.
+
 ## MacPro6,1 physical idle qualification and safety follow-up (2026-12-28)
 
 [Physical idle qualification and defect audit](docs/macpro6-1-idle-qualification-2026-12-28.md) records owner-operated tests on stock Debian 13 / kernel 6.12.122, at macfand `6cd9e31`: 1052 RPM requested, 790 RPM initial, 1051 RPM final (−1 RPM), followed by SIGINT readback `manual=0, output=790, input=790`. This is a limited idle-control/restoration result, not full thermal qualification. Named synthetic groups passed in the supplied output, but final suite exit/marker was not captured.
@@ -268,7 +275,7 @@ The owner-provided [MacOverview repository](https://github.com/ablakely/mac-over
 
 ## Phase 8: packaging
 
-**Current macfand packaging:** AUR PKGBUILD preserves `/etc/macfand.conf`, installs profiles/docs in standard `/usr` paths, generates and validates the foreground systemd service, installs system-bus and Polkit policy only with D-Bus support, and has staged install/uninstall tests. The Makefile install path now also preserves an existing regular configuration or symlink, retains it on uninstall, installs safety/qualification docs and the MIT license under standard `/usr/share` paths, and explicitly leaves the service inactive. Staged tests verify these upgrade and activation boundaries. CI builds D-Bus and standalone configurations and runs synthetic tests. AUR package file staging now runs on all test hosts; only `.SRCINFO` generation is skipped when Arch `makepkg` is unavailable.
+**Current macfand packaging:** AUR PKGBUILD preserves `/etc/macfand.conf`, installs profiles/docs in standard `/usr` paths, generates and validates the foreground systemd service, installs system-bus and Polkit policy only with D-Bus support, and has staged install/uninstall tests. The Makefile install path now also preserves an existing regular configuration or symlink, retains it on uninstall, installs safety/qualification docs and the combined GPL-3.0-or-later license, preserved historical MIT notice and attribution under standard `/usr/share` paths, and explicitly leaves the service inactive. Staged tests verify these upgrade and activation boundaries. CI builds D-Bus and standalone configurations and runs synthetic tests. AUR package file staging now runs on all test hosts; only `.SRCINFO` generation is skipped when Arch `makepkg` is unavailable.
 
 **Future packages:** `maccontrold`, `macctl`, `mac-applet`, `linux-crackbook`, and headers remain future packages. The owner-created [maccontrold repository](https://github.com/ablakely/maccontrold) now has active authorized development on `codex/read-only-service-foundation`; its current checkpoint and service boundaries are documented above and in [maccontrol-integration.md](docs/maccontrol-integration.md). MacOverview's initial Arch VCS package passed `makepkg --cleanbuild --noconfirm` against the public GitHub source URL at `32f85afbcb11784c86193e4401117e38fab05f2b`, including eight Meson tests. Package metadata and archive inspection confirmed the executable, desktop entry, and MIT license. In a disposable `/tmp` pacman root, `fakeroot pacman` installed v1, upgraded to v233, and removed it. An unmanaged sentinel survived both upgrade and removal while package files were cleaned up. `-Udd` bypassed unavailable GTK/json-glib dependencies within the isolated root. The host package database and filesystem were not modified. This qualifies package file lifecycle behavior; the package currently carries no user configuration. Signed Arch stable/candidate repositories remain optional and uncreated; macfand builds independently on standard Linux. Debian and other distribution packaging follows later.
 

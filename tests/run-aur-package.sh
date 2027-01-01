@@ -13,7 +13,9 @@ bash -c 'source ./PKGBUILD; package'
 
 [ -x "$pkgdir/usr/bin/macfand" ]
 [ -f "$pkgdir/etc/macfand.conf" ]
-[ -f "$pkgdir/usr/share/licenses/macfand-git/LICENSE" ]
+cmp LICENSE "$pkgdir/usr/share/licenses/macfand-git/LICENSE"
+cmp LICENSE-MIT "$pkgdir/usr/share/licenses/macfand-git/LICENSE-MIT"
+cmp NOTICE.md "$pkgdir/usr/share/licenses/macfand-git/NOTICE.md"
 [ -f "$pkgdir/usr/share/doc/macfand-git/README.md" ]
 [ -f "$pkgdir/usr/share/doc/macfand-git/ROADMAP.md" ]
 [ -f "$pkgdir/usr/share/doc/macfand-git/CHANGELOG.md" ]
@@ -39,6 +41,7 @@ if command -v makepkg >/dev/null 2>&1; then
     makepkg --printsrcinfo > "$tmp/.SRCINFO"
     grep -q '^\s*backup = etc/macfand.conf$' "$tmp/.SRCINFO"
     grep -q '^\s*depends = libsystemd$' "$tmp/.SRCINFO"
+    grep -q '^\s*license = GPL-3\.0-or-later$' "$tmp/.SRCINFO"
     grep -q '^\s*optdepends = polkit: authorize thermal profile changes over D-Bus$' "$tmp/.SRCINFO"
 else
     echo 'SKIP .SRCINFO generation check (makepkg unavailable)'

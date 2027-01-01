@@ -71,7 +71,7 @@ install:
 	install -m 644 README.md ROADMAP.md CHANGELOG.md $(DESTDIR)$(DOCDIR)/
 	for doc in docs/*.md; do install -m 644 "$$doc" $(DESTDIR)$(DOCDIR)/docs/; done
 	mkdir -p $(DESTDIR)$(LICENSEDIR)
-	install -m 644 LICENSE $(DESTDIR)$(LICENSEDIR)/
+	install -m 644 LICENSE LICENSE-MIT NOTICE.md $(DESTDIR)$(LICENSEDIR)/
 	#cp macfand.service /usr/lib/systemd/system
 	mkdir -p $(DESTDIR)$(PREFIX)/lib/systemd/system
 	PREFIX=$(PREFIX) sh macfand.service.gen > $(DESTDIR)$(PREFIX)/lib/systemd/system/macfand.service
@@ -95,7 +95,7 @@ uninstall:
 	rm -f $(DESTDIR)$(PREFIX)/share/dbus-1/system.d/org.maccontrol.Macfand1.conf
 	rm -f $(DESTDIR)$(DOCDIR)/README.md $(DESTDIR)$(DOCDIR)/ROADMAP.md $(DESTDIR)$(DOCDIR)/CHANGELOG.md
 	rm -f $(DESTDIR)$(DOCDIR)/docs/*.md
-	rm -f $(DESTDIR)$(LICENSEDIR)/LICENSE
+	rm -f $(DESTDIR)$(LICENSEDIR)/LICENSE $(DESTDIR)$(LICENSEDIR)/LICENSE-MIT $(DESTDIR)$(LICENSEDIR)/NOTICE.md
 
 install-cli: macctl
 	install -Dm755 macctl $(DESTDIR)$(PREFIX)/bin/macctl

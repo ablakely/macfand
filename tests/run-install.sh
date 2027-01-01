@@ -25,7 +25,9 @@ grep -q 'owner-maintained upgrade sentinel' "$root/etc/macfand.conf"
 [ -f "$root/usr/share/doc/macfand/docs/release-2.0.0.md" ]
 [ -f "$root/usr/share/doc/macfand/docs/physical-qualification.md" ]
 [ -f "$root/usr/share/doc/macfand/docs/safety-failure-modes.md" ]
-[ -f "$root/usr/share/licenses/macfand/LICENSE" ]
+cmp LICENSE "$root/usr/share/licenses/macfand/LICENSE"
+cmp LICENSE-MIT "$root/usr/share/licenses/macfand/LICENSE-MIT"
+cmp NOTICE.md "$root/usr/share/licenses/macfand/NOTICE.md"
 [ -f "$root/usr/share/polkit-1/actions/org.maccontrol.macfand.policy" ]
 [ -f "$root/usr/share/dbus-1/system.d/org.maccontrol.Macfand1.conf" ]
 bus_policy="$root/usr/share/dbus-1/system.d/org.maccontrol.Macfand1.conf"
@@ -60,6 +62,13 @@ grep -q '^RestrictSUIDSGID=yes$' "$root/usr/lib/systemd/system/macfand.service"
 grep -q '^UMask=0077$' "$root/usr/lib/systemd/system/macfand.service"
 if command -v systemd-analyze >/dev/null 2>&1; then
     install -Dm755 /usr/bin/kill "$root/usr/bin/kill"
+    # An empty staged root has no systemd base units. Supply inert targets
+    # for the service's normal ordering and implicit dependencies; this
+    # checks the real generated unit without reading or activating host units.
+    for target in sysinit basic shutdown multi-user syslog; do
+        printf '[Unit]\nDescription=Test %s target\nDefaultDependencies=no\n' "$target" \
+            > "$root/usr/lib/systemd/system/$target.target"
+    done
     systemd-analyze verify --man=no --root="$root" \
         "$root/usr/lib/systemd/system/macfand.service"
 fi
@@ -73,6 +82,8 @@ make DESTDIR="$tmp/root" uninstall
 [ ! -e "$root/usr/share/doc/macfand/docs/release-2.0.0.md" ]
 [ ! -e "$root/usr/share/doc/macfand/docs/physical-qualification.md" ]
 [ ! -e "$root/usr/share/licenses/macfand/LICENSE" ]
+[ ! -e "$root/usr/share/licenses/macfand/LICENSE-MIT" ]
+[ ! -e "$root/usr/share/licenses/macfand/NOTICE.md" ]
 # Configuration and model profiles are deliberately preserved on uninstall.
 [ -f "$root/etc/macfand.conf" ]
 [ -f "$root/usr/share/macfand/machines/macpro5,1.conf" ]

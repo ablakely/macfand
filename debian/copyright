@@ -1,0 +1,28 @@
+Format: https://www.debian.org/doc/packaging-manuals/copyright-format/1.0/
+Upstream-Name: macfand
+Source: https://github.com/ablakely/macfand
+Comment: macfand is derived from macfanctld (GPL version 3 or later);
+ the maintainer corrected the combined program's distribution license.
+ The historical MIT notice and applicable grants are retained in
+ /usr/share/doc/macfand/LICENSE-MIT, with attribution and explanation
+ in /usr/share/doc/macfand/NOTICE.md.
+
+Files: *
+Copyright: 2010 Mikael Strom (original macfanctld)
+           2022 Aaron Blakely (macfand)
+           Subsequent contributors (see source and Git history)
+License: GPL-3+
+
+Files: init.d
+Copyright: 2010 Mikael Strom (original macfanctld)
+           2022 Aaron Blakely (macfand adaptation)
+License: GPL-3+
+
+License: GPL-3+
+ This program is free software: you can redistribute it and/or modify
+ it under the terms of the GNU General Public License as published by
+ the Free Software Foundation, either version 3 of the License, or
+ (at your option) any later version.
+ .
+ On Debian systems, the complete text of the GNU General Public
+ License version 3 can be found in /usr/share/common-licenses/GPL-3.

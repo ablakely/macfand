@@ -1,6 +1,9 @@
 #!/bin/sh
 set -eu
 cd "$(dirname "$0")/.."
+for tool in dbus-daemon gdbus python3; do
+    command -v "$tool" >/dev/null 2>&1 || { echo "Missing synthetic daemon test dependency: $tool" >&2; exit 1; }
+done
 tmp=$(mktemp -d)
 buspid=
 daemonpid=

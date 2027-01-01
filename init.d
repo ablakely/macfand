@@ -1,4 +1,7 @@
 #! /bin/sh
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Original macfanctld (2010): Mikael Strom; macfand adaptation (2022): Aaron Blakely.
+# See LICENSE and NOTICE.md for historical attribution.
 ### BEGIN INIT INFO
 # Provides:          macfanctl
 # Required-Start:    $remote_fs

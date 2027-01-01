@@ -2,6 +2,8 @@
  * control.c - Fan control daemon for Apple Computers
  *
  * macfand - Mac Fan Control Daemon
+ * Original macfanctld: Copyright (C) 2010 Mikael Strom
+ * SPDX-License-Identifier: GPL-3.0-or-later
  * Copyright (C) 2022 Aaron Blakely <aaron@ephasic.org>
 */
 

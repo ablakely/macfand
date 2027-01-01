@@ -8,7 +8,7 @@ pkgrel=1
 pkgdesc="Mac fan control daemon"
 arch=(x86_64 i686)
 url="https://github.com/ablakely/${_pkgname}.git"
-license=('MIT')
+license=('GPL-3.0-or-later')
 depends=(libconfig libsystemd)
 optdepends=('polkit: authorize thermal profile changes over D-Bus')
 makedepends=(git make)
@@ -43,6 +43,8 @@ package() {
 
     # Install docs & license
     install -Dm644 LICENSE "$pkgdir/usr/share/licenses/$pkgname/LICENSE"
+    install -Dm644 LICENSE-MIT "$pkgdir/usr/share/licenses/$pkgname/LICENSE-MIT"
+    install -Dm644 NOTICE.md "$pkgdir/usr/share/licenses/$pkgname/NOTICE.md"
     install -Dm644 README.md "$pkgdir/usr/share/doc/$pkgname/README.md"
     install -Dm644 ROADMAP.md "$pkgdir/usr/share/doc/$pkgname/ROADMAP.md"
     install -Dm644 CHANGELOG.md "$pkgdir/usr/share/doc/$pkgname/CHANGELOG.md"

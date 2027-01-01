@@ -1,0 +1,24 @@
+macfand for Debian
+==================
+
+This package installs the daemon and its D-Bus API, not the optional
+macctl client. It leaves initial service activation and upgrade restarts
+to the administrator. The configuration is a dpkg conffile.
+
+Before activation, validate /etc/macfand.conf against the exact hardware,
+including modelID, profileDir, fan limits and sensor mappings. The shipped
+profiles live under /usr/share/macfand/machines. Back up locally modified
+profiles before upgrading; unlike the configuration, they are package data.
+Old configuration paths may need to be updated manually. Ensure only one
+fan controller is active. See /usr/share/doc/macfand/docs/physical-qualification.md
+and safety-failure-modes.md (documentation may be compressed).
+
+Removal is refused while the service may be running or its PID file is
+present. Before uninstalling, follow the physical qualification procedure
+to stop any running instance and independently verify firmware fan control.
+The package does not automatically stop the daemon. Investigate any stale
+PID file before proceeding.
+
+The optional polkitd package permits authorized profile and reload requests.
+The daemon can continue operating without a D-Bus client or system bus.
+No physical control or broad hardware qualification is implied by this package.

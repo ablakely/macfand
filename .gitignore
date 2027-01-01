@@ -3,3 +3,13 @@ macctl
 build/*
 .vscode
 .vscode/*
+
+# Debian package build output
+/debian/.debhelper/
+/debian/debhelper-build-stamp
+/debian/files
+/debian/macfand/
+/debian/tmp/
+/debian/*.substvars
+/debian/*.debhelper
+/debian/*.debhelper.log
