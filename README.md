@@ -47,7 +47,7 @@ macctl sensors
 - [Hardware qualification and safety](docs/physical-qualification.md)
 - [Changelog](CHANGELOG.md)
 
-Validate your machine profile before enabling the service. Never run competing fan controllers.
+Validate your machine profile before enabling the service. For best results, use macfand as your only active fan control daemon.
 
 ## License
 
