@@ -22,6 +22,20 @@ calculation and the upstream Makefile. No physical fan controls are touched.
 
 The draft changelog parses as version 2.0.0-1 (UNRELEASED); shell syntax and rule dry-runs were checked. The preparation environment lacked `/var/lib/dpkg/status` and the required development packages, so `dpkg-buildpackage` stopped at dependency checks. No Debian binary build or lifecycle test is claimed. The first operator build on Debian reached the daemon/private-bus test and stopped. That test invokes `gdbus`, supplied by `libglib2.0-bin`; the dependency and an explicit prerequisite diagnostic were added. The next operator build passed the daemon tests and failed unit verification because the empty staging root lacked `sysinit.target`. This was reproduced with systemd 257; inert base targets in that root allow the original verification command to succeed. The fixture was corrected without relaxing checks or accessing the host service manager. The operator subsequently built version 2.0.0-1 at `b3875b3`, passed the full regression and package-contents checks, and inspected the generated postinst/postrm. Neither starts the daemon, but the generated scripts had no prerm. A removal guard now refuses removal while the systemd service may be running or the packaged PID file exists, leaving firmware handoff to the administrator. The guard has an isolated mock fixture; rebuild and VM lifecycle qualification remain required.
 
+## Disposable VM lifecycle test
+
+On a fresh Debian 13 amd64 VM with systemd and no Apple SMC exposed, copy the candidate `.deb` and a checkout of the packaging branch, then run:
+
+```sh
+sudo sh tests/run-deb-lifecycle.sh --disposable-vm /path/to/macfand_2.0.0-1_amd64.deb
+```
+
+The runner refuses non-VM environments and preexisting macfand installations. It installs the candidate, verifies the disabled/inactive service, upgrades to a temporary higher-version fixture with an inert `sleep` override, checks configuration preservation and that the dummy PID is unchanged, verifies active removal is rejected, then removes and purges the fixture. It never starts the real daemon. Use only a disposable VM, not the physical Macs or cluster host. No VM execution is claimed yet.
+
+Version 2.0.0 has not been installed on the operator's Mac Pro or 2008 Mac; the Debian build on the Mac Pro is synthetic/software evidence only.
+
+See also [the preliminary source-license review](debian-license-provenance.md).
+
 ## Qualification before publishing
 
 - [ ] Build on Debian 13 amd64 with tests enabled; capture the complete result.
