@@ -10,9 +10,10 @@ Compared with the 1.x stable line:
 - Explicit external hwmon and power-supply temperature providers with ambiguity checks and runtime-aware GPU observation.
 - Optional separate `macctl` 0.1.0 client and documented interface; no dependency on a desktop client or maccontrold.
 - Staged source and AUR install improvements, generated systemd service, preserved administrator configuration, and no automatic activation during installation.
+- Enumerate sparse temperatures by actual hwmon attributes instead of stopping at index 100; reject incomplete or oversized internal inventories and reserve slots for configured external channels. Verbose logging is append-only, uses one temperature formatter and prints unavailable values as N/A.
 - Synthetic regression fixtures for profiles, control interfaces, error paths, D-Bus/client lifecycle and staged packaging.
 
-Known limitations and open release gates are in [the release audit](docs/release-2.0.0.md). The existing MacPro6,1 sensor-index truncation is unresolved and can omit temperature readings from emergency evaluation; do not treat this candidate as stable. Independent per-model thermal qualification is still required. macsmc_hwmon/T2 support is not included.
+Known limitations and open release gates are in [the release audit](docs/release-2.0.0.md). The MacPro6,1 sensor-index truncation correction passes focused synthetic fixtures, but full CI and physical follow-up remain pending; do not treat this candidate as stable. Independent per-model thermal qualification is still required. macsmc_hwmon/T2 support is not included.
 
 ## 1.2 — 2025-09-11
 

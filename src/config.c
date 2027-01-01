@@ -210,7 +210,7 @@ struct mfdconfig read_cfg(struct mfdconfig config, char *file)
             if (config_setting_lookup_bool(fanc, "use_avg", &boolbase))
             {
                 config.fanctrl[n].use_avgctrl = boolbase;
-                printf("dbug: enabling avg_control for fan%d\n", n+1);
+
             }
 
             fansensors = config_setting_get_member(fanc, "fan_sensors");
@@ -271,7 +271,7 @@ struct modelProfile *read_profile(struct mfdconfig inscfg, char *modelID)
     const char *key;
     const char *sensor = NULL;
     int valid = 1;
-    char sensor_desc_keys[MAXSENSORS][SENSKEY_MAXLEN] = {{0}};
+    char sensor_desc_keys[MAX_PROFILE_SENSOR_DESCRIPTIONS][SENSKEY_MAXLEN] = {{0}};
 
     config_init(&cfg);
 
@@ -294,7 +294,7 @@ struct modelProfile *read_profile(struct mfdconfig inscfg, char *modelID)
         if (!setting_is_sequence(setting)) { valid = 0; count = 0; }
         else {
             count = config_setting_length(setting);
-            if (count > MAXSENSORS) { valid = 0; count = MAXSENSORS; }
+            if (count > MAX_PROFILE_SENSOR_DESCRIPTIONS) { valid = 0; count = MAX_PROFILE_SENSOR_DESCRIPTIONS; }
         }
         int i;
 

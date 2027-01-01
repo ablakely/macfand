@@ -154,7 +154,7 @@ int find_applesmc(struct applesmc *smc)
     char base[PATH_MAX], legacy[PATH_MAX], path[PATH_MAX];
     smc->hwmon_identity_valid = false;
     smc->fans = calloc(MAXFANS, sizeof(*smc->fans));
-    smc->sensors = calloc(MAXSENSORS, sizeof(*smc->sensors));
+    smc->sensors = calloc(MAX_SENSOR_INVENTORY, sizeof(*smc->sensors));
     if (!dir || !smc->fans || !smc->sensors) {
         fprintf(stderr, "Cannot allocate or discover applesmc\n");
         if (dir) closedir(dir);
@@ -249,6 +249,85 @@ static int read_line(const char *path, char *out, size_t size)
     return 1;
 }
 
+/* Enumerate actual directory entries. Sparse/high numerical indices are
+ * legal; never infer channel count from the highest index. */
+enum channel_attr { CHANNEL_INPUT = 1, CHANNEL_LABEL = 2 };
+struct temp_channel { int index; unsigned attrs; };
+
+static int compare_channels(const void *a, const void *b)
+{
+    const struct temp_channel *x = a, *y = b;
+    return (x->index > y->index) - (x->index < y->index);
+}
+
+/* Return 1 for a valid temperature channel attribute, 0 for unrelated
+ * attributes, -1 for malformed channel names. Reject noncanonical indices. */
+static int parse_channel_attr(const char *name, int *index, unsigned *kind)
+{
+    if (strncmp(name, "temp", 4)) return 0;
+    const char *suffix = strrchr(name, '_');
+    if (!suffix || (strcmp(suffix, "_input") && strcmp(suffix, "_label"))) return 0;
+    const char *digits = name + 4;
+    if (digits >= suffix || *digits < '1' || *digits > '9') return -1;
+    int n = 0;
+    for (const char *p = digits; p < suffix; p++) {
+        if (*p < '0' || *p > '9' || n > (INT_MAX - (*p - '0')) / 10) return -1;
+        n = n * 10 + (*p - '0');
+    }
+    *index = n;
+    *kind = !strcmp(suffix, "_input") ? CHANNEL_INPUT : CHANNEL_LABEL;
+    return 1;
+}
+
+static int enumerate_temp_channels(const char *base, struct temp_channel *channels)
+{
+    DIR *dir = opendir(base);
+    if (!dir) return -1;
+    int count = 0;
+    for (;;) {
+        errno = 0;
+        struct dirent *entry = readdir(dir);
+        if (!entry) {
+            if (errno) count = -1;
+            break;
+        }
+        int index;
+        unsigned kind;
+        int result = parse_channel_attr(entry->d_name, &index, &kind);
+        if (result < 0) { count = -1; break; }
+        if (!result) continue;
+        int n = 0;
+        while (n < count && channels[n].index != index) n++;
+        if (n == count) {
+            if (count == MAX_HWMON_SENSOR_CHANNELS) { count = -1; break; }
+            channels[count++] = (struct temp_channel){index, 0};
+        }
+        channels[n].attrs |= kind;
+    }
+    if (closedir(dir)) count = -1;
+    if (count >= 0) qsort(channels, (size_t)count, sizeof(*channels), compare_channels);
+    return count;
+}
+
+/* A label must be a complete, nonempty line, without embedded NUL/control
+ * characters or truncation. This is metadata only, never a temperature read. */
+static int read_sensor_label(const char *path, char *out, size_t size)
+{
+    FILE *fp = fopen(path, "r");
+    if (!fp) return 0;
+    size_t used = 0;
+    int ch, valid = 1;
+    while ((ch = fgetc(fp)) != EOF && ch != '\n') {
+        if (ch < 32 || ch == 127 || used + 1 >= size) { valid = 0; break; }
+        out[used++] = (char)ch;
+    }
+    if (ch == '\n' && fgetc(fp) != EOF) valid = 0;
+    if (ferror(fp)) valid = 0;
+    if (fclose(fp)) valid = 0;
+    out[used] = '\0';
+    return valid && used > 0;
+}
+
 static int external_provider_supported(const char *provider)
 {
     static const char *const providers[] = {"coretemp", "k10temp", "zenpower", "amdgpu", "radeon"};
@@ -268,17 +347,20 @@ static int external_hwmon_matches(const struct applesmc *smc, const char *hwmon_
         !read_line(path, name, sizeof(name)) || strcmp(name, provider)) return 0;
     int label_matches = 0;
     struct sensor selected = {0};
-    for (int index = 1; index <= MAXSENSORS; index++) {
-        char attr_name[64];
-        snprintf(attr_name, sizeof(attr_name), "temp%d_label", index);
-        if (!path_join(path, sizeof(path), hwmon_path, attr_name) ||
-            !read_line(path, found_label, sizeof(found_label)) || strcmp(found_label, label)) continue;
-        snprintf(attr_name, sizeof(attr_name), "temp%d_input", index);
-        if (!path_join(selected.fname, sizeof(selected.fname), hwmon_path, attr_name) ||
-            access(selected.fname, R_OK)) continue;
+    struct temp_channel channels[MAX_HWMON_SENSOR_CHANNELS];
+    int count = enumerate_temp_channels(hwmon_path, channels);
+    if (count < 0) return -1;
+    for (int n = 0; n < count; n++) {
+        int index = channels[n].index;
+        if (!(channels[n].attrs & CHANNEL_LABEL)) continue;
+        if (!attr(path, hwmon_path, "temp%d_label", index) ||
+            !read_sensor_label(path, found_label, sizeof(found_label))) return -1;
+        if (strcmp(found_label, label)) continue;
+        if (++label_matches > 1) return -1;
+        if (!(channels[n].attrs & CHANNEL_INPUT) ||
+            !attr(selected.fname, hwmon_path, "temp%d_input", index) ||
+            access(selected.fname, R_OK)) return -1;
         selected.id = index;
-        label_matches++;
-        if (label_matches > 1) return 0;
     }
     if (label_matches != 1) return 0;
     strlcpy(selected.hwmon_path, hwmon_path, sizeof(selected.hwmon_path));
@@ -356,16 +438,24 @@ static int resolve_external_hwmon(struct applesmc *smc, const char *identifier,
     int matches = 0;
     struct sensor selected = {0};
     struct dirent *entry;
-    while ((entry = readdir(dir))) {
+    for (;;) {
+        errno = 0;
+        entry = readdir(dir);
+        if (!entry) {
+            if (errno) matches = -1;
+            break;
+        }
         if (strncmp(entry->d_name, "hwmon", 5) ||
             !path_join(candidate, sizeof(candidate), HWMON_DIR, entry->d_name)) continue;
         struct sensor found = {0};
-        if (external_hwmon_matches(smc, candidate, provider, colon + 1, &found)) {
+        int result = external_hwmon_matches(smc, candidate, provider, colon + 1, &found);
+        if (result < 0) { matches = -1; break; }
+        if (result > 0) {
             selected = found;
             if (++matches > 1) break;
         }
     }
-    closedir(dir);
+    if (closedir(dir)) matches = -1;
     if (matches != 1) return 0;
     sensor->id = selected.id;
     strlcpy(sensor->fname, selected.fname, sizeof(sensor->fname));
@@ -444,27 +534,28 @@ int scan_sensors(struct applesmc *smc, struct mfdconfig cfg)
     }
     smc->sensor_cnt = 0;
     int discovered_sources = 0;
-    for (int i = 1; i <= MAXSENSORS; i++) {
-        char path[PATH_MAX], label[64];
-        if (!attr(path, smc->path, "temp%d_input", i) || access(path, R_OK)) continue;
+    struct temp_channel channels[MAX_HWMON_SENSOR_CHANNELS];
+    int count = enumerate_temp_channels(smc->path, channels);
+    if (count <= 0 || !applesmc_path_valid(smc)) goto incomplete;
+    for (int n = 0; n < count; n++) {
+        int i = channels[n].index;
+        char path[PATH_MAX], label[SENSKEY_MAXLEN];
+        if (channels[n].attrs != (CHANNEL_INPUT | CHANNEL_LABEL) ||
+            !attr(path, smc->path, "temp%d_input", i) || access(path, R_OK))
+            goto incomplete;
         struct sensor *s = &smc->sensors[smc->sensor_cnt];
         memset(s, 0, sizeof(*s));
         s->id = i;
+        s->value = NAN;
         strlcpy(s->fname, path, sizeof(s->fname));
-        attr(path, smc->path, "temp%d_label", i);
-        FILE *fp = fopen(path, "r");
-        if (!fp) continue;
-        int ok = fgets(label, sizeof(label), fp) != NULL;
-        fclose(fp);
-        if (!ok) continue;
-        label[strcspn(label, "\r\n")] = 0;
-        if (!*label || strlen(label) >= sizeof(s->key)) continue;
+        if (!attr(path, smc->path, "temp%d_label", i) ||
+            !read_sensor_label(path, label, sizeof(label))) goto incomplete;
         strlcpy(s->key, label, sizeof(s->key));
         for (int j = 0; j < cfg.blacklist_cnt; j++)
             if (!strcmp(s->key, cfg.blacklist[j])) s->blacklisted = true;
         for (int j = 0; j < cfg.profile->defaultcfg->blacklist_cnt; j++)
             if (!strcmp(s->key, cfg.profile->defaultcfg->blacklist[j])) s->blacklisted = true;
-        for (int j = 0; j < MAXSENSORS; j++) {
+        for (int j = 0; j < MAX_PROFILE_SENSOR_DESCRIPTIONS; j++) {
             if (cfg.profile->sensordesc[j].id[0] && !strcmp(s->key, cfg.profile->sensordesc[j].id)) {
                 strlcpy(s->name, cfg.profile->sensordesc[j].desc, sizeof(s->name));
                 break;
@@ -486,7 +577,8 @@ int scan_sensors(struct applesmc *smc, struct mfdconfig cfg)
             int present = 0;
             for (int i = 0; i < smc->sensor_cnt; i++)
                 if (!strcmp(smc->sensors[i].key, identifier)) present = 1;
-            if (present || smc->sensor_cnt >= MAXSENSORS) continue;
+            if (present) continue;
+            if (smc->sensor_cnt >= MAX_SENSOR_INVENTORY) goto incomplete;
             struct sensor *sensor = &smc->sensors[smc->sensor_cnt];
             memset(sensor, 0, sizeof(*sensor));
             sensor->external_hwmon = true;
@@ -496,7 +588,7 @@ int scan_sensors(struct applesmc *smc, struct mfdconfig cfg)
                 if (!strcmp(sensor->key, cfg.blacklist[j])) sensor->blacklisted = true;
             for (int j = 0; j < cfg.profile->defaultcfg->blacklist_cnt; j++)
                 if (!strcmp(sensor->key, cfg.profile->defaultcfg->blacklist[j])) sensor->blacklisted = true;
-            for (int j = 0; j < MAXSENSORS; j++)
+            for (int j = 0; j < MAX_PROFILE_SENSOR_DESCRIPTIONS; j++)
                 if (cfg.profile->sensordesc[j].id[0] &&
                     !strcmp(sensor->key, cfg.profile->sensordesc[j].id)) {
                     strlcpy(sensor->name, cfg.profile->sensordesc[j].desc, sizeof(sensor->name));
@@ -512,11 +604,12 @@ int scan_sensors(struct applesmc *smc, struct mfdconfig cfg)
             smc->sensor_cnt++;
         }
     }
-    if (!discovered_sources) {
-        fprintf(stderr, "No sensors detected\n");
-        return -1;
-    }
+    if (!discovered_sources || !applesmc_path_valid(smc)) goto incomplete;
     return 0;
+incomplete:
+    smc->sensor_cnt = 0;
+    fprintf(stderr, "Incomplete applesmc sensor inventory; refusing fan control\n");
+    return -1;
 }
 
 void read_sensors(struct applesmc *smc, struct mfdconfig cfg)

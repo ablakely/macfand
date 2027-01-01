@@ -15,6 +15,11 @@
 #include <sys/types.h>
 #include "config.h"
 #define THERMAL_HISTORY_CAPACITY MAX_HISTORY_SAMPLES
+/* Bounds on actual channels, not their numeric sysfs indices. External
+ * slots are reserved independently for every configured fan target. */
+#define MAX_HWMON_SENSOR_CHANNELS 512
+#define MAX_EXTERNAL_SENSOR_CHANNELS (MAXFANS * MAX_TARGETS)
+#define MAX_SENSOR_INVENTORY (MAX_HWMON_SENSOR_CHANNELS + MAX_EXTERNAL_SENSOR_CHANNELS)
 
 struct sensor
 {

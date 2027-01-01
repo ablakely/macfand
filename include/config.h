@@ -21,7 +21,7 @@
 #define APPLESMC_ID		"applesmc"
 #define SENSKEY_MAXLEN	64
 #define MAXFANS         18
-#define MAXSENSORS      100
+#define MAX_PROFILE_SENSOR_DESCRIPTIONS      100
 #define MAX_HISTORY_SAMPLES 60
 #define MAX_POLLING_INTERVAL_SECONDS 60
 #define MACHINESDIR     "/usr/share/macfand/machines"
@@ -70,7 +70,7 @@ struct modelProfile
     {
         char id[SENSKEY_MAXLEN];
         char desc[500];
-    } sensordesc[MAXSENSORS];
+    } sensordesc[MAX_PROFILE_SENSOR_DESCRIPTIONS];
 
     struct fan_desc
     {

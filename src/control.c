@@ -112,7 +112,8 @@ void calc_fan(struct applesmc *smc, struct mfdconfig cfg)
         int hi = c->max_speed > 0 ? c->max_speed : p->max_speed;
         lo = lo > f->min_rpm ? lo : f->min_rpm;
         hi = hi > 0 && hi < f->max_rpm ? hi : f->max_rpm;
-        int use_avg = c->active ? c->use_avgctrl : p->use_avgctrl;
+        int use_avg = c->active && (c->sensor_cnt > 0 || c->use_avgctrl)
+            ? c->use_avgctrl : p->use_avgctrl;
         int floor = use_avg ? (cfg.temp_avg_floor > 0 ? cfg.temp_avg_floor : cfg.profile->defaultcfg->temp_avg_floor)
                             : (c->floor > 0 ? c->floor : p->floor);
         int ceil = use_avg ? (cfg.temp_avg_ceiling > 0 ? cfg.temp_avg_ceiling : cfg.profile->defaultcfg->temp_avg_ceiling)

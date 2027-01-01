@@ -230,7 +230,7 @@ int main(int argc, char **argv)
     }
     if (!strcmp(argv[2], "imac18,3")) {
         size_t descriptions = 0;
-        while (descriptions < MAXSENSORS && p->sensordesc[descriptions].id[0])
+        while (descriptions < MAX_PROFILE_SENSOR_DESCRIPTIONS && p->sensordesc[descriptions].id[0])
             descriptions++;
         assert(descriptions == 53); /* Regression: issue #4 exceeded the old 50-entry limit. */
         assert(!strcmp(p->sensordesc[0].id, "PGTR"));

@@ -270,6 +270,17 @@ int main(int argc, char **argv)
     memset(&cfg.fanctrl[0], 0, sizeof(cfg.fanctrl[0]));
     read_sensors(&smc, cfg);
 
+    /* Curve-only overrides also inherit an all-sensor-average profile. */
+    profile.fanctrl[0].use_avgctrl = 1;
+    cfg.fanctrl[0].active = 1;
+    cfg.fanctrl[0].min_speed = 2000;
+    read_sensors(&smc, cfg);
+    calc_fan(&smc, cfg);
+    assert(!smc.emergency && smc.fans[0].speed == 3333);
+    memset(&cfg.fanctrl[0], 0, sizeof(cfg.fanctrl[0]));
+    profile.fanctrl[0].use_avgctrl = 0;
+    read_sensors(&smc, cfg);
+
     /* Bound interpolation even when a synthetic driver reports INT_MAX. */
     int original_max_rpm = smc.fans[0].max_rpm;
     int original_profile_max = profile.fanctrl[0].max_speed;

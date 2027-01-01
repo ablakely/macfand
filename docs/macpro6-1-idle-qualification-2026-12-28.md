@@ -125,3 +125,8 @@ Proposed fix: add exact observed aliases only where meaning is confirmed, keep u
 ## Evidence provenance
 
 Source links above reference the exact tested commit. Terminal evidence is the operator-supplied Dec 28 bring-up transcript (raw sensor list, foreground output and subsequent readback). This report quotes only relevant hardware/diagnostic observations; no network credentials or unrelated host details are included. Audit is source review plus transcript correlation, not a new test or modification.
+
+
+## Release follow-up (2026-12-31)
+
+The findings above remain historical evidence at the pinned revision. On the 2.0.0 preparation branch, MP61-01 now enumerates actual sparse channels with independent capacity for external providers and rejects malformed, incomplete or oversized internal inventories. Focused synthetic legacy/modern fixtures exercise 104 inputs including ID 4096, external channel 8192, global emergency, mapped-read failure and rejection. MP61-02/03 use append-only frame logging with one validity/unit formatter; MP61-04 reports effective sensor policy and fixes inherited-average selection. Normal and sanitizer fixtures pass; full CI and repeat independently monitored physical qualification remain open. MP61-05 descriptions remain unmodified pending verified mappings. No hardware control was performed during release follow-up.

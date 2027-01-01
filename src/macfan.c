@@ -334,6 +334,16 @@ int main(int argc, char *argv[])
         return EXIT_FAILURE;
     }
 
+    if (cf.log_level > 0) {
+        for (int i = 0; i < smc->fan_cnt; i++) {
+            const struct fan_ctrl *control = cf.fanctrl[i].active &&
+                (cf.fanctrl[i].sensor_cnt > 0 || cf.fanctrl[i].use_avgctrl)
+                    ? &cf.fanctrl[i] : &cf.profile->fanctrl[i];
+            printf("Fan %d control sensors: %s\n", smc->fans[i].id,
+                   control->use_avgctrl ? "all-sensor average" : "mapped peak");
+        }
+    }
+
 #ifdef WITH_DBUS
     sd_bus *bus = NULL;
     int bus_result = macfand_bus_open(&bus, smc);

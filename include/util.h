@@ -7,9 +7,11 @@
 #ifndef UTIL_H
 #define UTIL_H
 
+#include <stddef.h>
+
 #ifdef __GLIBC__
 #if __GLIBC__ < 2 || (__GLIBC__ == 2 && __GLIBC_MINOR__ < 38)
-void strlcpy(char *to, const char *from, int len);
+size_t strlcpy(char *to, const char *from, size_t len);
 #endif
 #endif
 

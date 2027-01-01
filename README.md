@@ -1,7 +1,7 @@
 # macfand 
 Fan control daemon for Apple computers running Linux through the applesmc kernel module.
 
-**2.0.0 release preparation (not yet stable):** see the [changelog](CHANGELOG.md), [release audit and upgrade notes](docs/release-2.0.0.md), and [MacPro6,1 idle qualification](docs/macpro6-1-idle-qualification-2026-12-28.md). Release is blocked pending the sensor-discovery correction and passing CI.
+**2.0.0 release preparation (not yet stable):** see the [changelog](CHANGELOG.md), [release audit and upgrade notes](docs/release-2.0.0.md), and [MacPro6,1 idle qualification](docs/macpro6-1-idle-qualification-2026-12-28.md). Sparse sensor discovery and logging corrections are staged and pass focused synthetic tests; release remains blocked pending passing full CI and qualification.
 
 ## Configuration
 See the [Configuration](https://github.com/ablakely/macfand/wiki/Configuration) wiki page
