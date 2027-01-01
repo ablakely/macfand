@@ -9,7 +9,7 @@ standalone build, AUR package, release tag, or optional macctl client.
 In a clean Debian 13 amd64 environment with the build tools installed:
 
 ```sh
-sudo apt-get install build-essential debhelper dpkg-dev libconfig-dev libsystemd-dev pkg-config dbus-daemon python3
+sudo apt-get install build-essential debhelper dpkg-dev libconfig-dev libsystemd-dev pkg-config dbus-daemon libglib2.0-bin python3
 dpkg-buildpackage -b -us -uc
 sh tests/run-deb-package.sh ../macfand_2.0.0-1_amd64.deb
 ```
@@ -20,7 +20,7 @@ calculation and the upstream Makefile. No physical fan controls are touched.
 
 ## Preparation status
 
-The draft changelog parses as version 2.0.0-1 (UNRELEASED); shell syntax and rule dry-runs were checked. The preparation environment lacked `/var/lib/dpkg/status` and the required development packages, so `dpkg-buildpackage` stopped at dependency checks. No Debian binary build or lifecycle test is claimed.
+The draft changelog parses as version 2.0.0-1 (UNRELEASED); shell syntax and rule dry-runs were checked. The preparation environment lacked `/var/lib/dpkg/status` and the required development packages, so `dpkg-buildpackage` stopped at dependency checks. No Debian binary build or lifecycle test is claimed. The first operator build on Debian reached the daemon/private-bus test and stopped. That test invokes `gdbus`, supplied by `libglib2.0-bin`; the dependency and an explicit prerequisite diagnostic were added. A rerun is required.
 
 ## Qualification before publishing
 
