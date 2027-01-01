@@ -1,9 +1,9 @@
-.TH macfand 1 "June 25, 2022" "Version 1.0.0" "USER COMMANDS"
+.TH macfand 1 "December 2026" "Version 2.0.0" "USER COMMANDS"
 .SH NAME
 macfand \- Fan control for Apple computers running Linux.
 .SH SYNOPSIS
 .B macfand
-[\-nfd]
+[\-nfhd]
 .SH DESCRIPTION
 macfand is a daemon that reads temperature sensors and adjust the fan(s) speed on Apple computers. macfand is configurable and logs temp and fan data to a file. macfand has 2 modes of operation for controlling a fan:
 
@@ -13,14 +13,14 @@ macfand is a daemon that reads temperature sensors and adjust the fan(s) speed o
 \- Set speed based on temp average from all available sensors
 
 .TP
-\- Set speed based on temp average from a configured group of sensors
+\- Set speed based on peak temperature from a configured group of sensors
 .RE
 
 These modes can be configured per fan, using the latter listed method is preferred for desktop machines with more than 2 fans as it allows more fine tuning for quietness or cooling performance.  macfand uses profiles to
 provide a known working/tuned out of box experience, but allows for their presets to be overridden in the configuration file.
 
 
-Important: macfand depends on the applesmc kernel module.
+macfand requires the applesmc kernel module; legacy and modern hwmon attributes are detected by capability. Required unavailable readings force the affected software-controlled fan to its discovered maximum. Firmware automatic mode is available as a named profile. D-Bus support is optional; the system bus is not required for cooling. Consult the installed safety and physical qualification documents before activation.
 
 .SH OPTIONS
 .TP
@@ -34,8 +34,11 @@ enables logging in Fahrenheit.
 disables output colors (enabled by default in daemon mode)
 
 
+.TP
+.B \-h
+prints usage information.
 .SH EXIT STATUS
-macfand returns non-zero exist status in case of failure to start.
+macfand returns non-zero exit status in case of failure to start.
 .SH FILES
 .I /etc/init.d/macfand
 .RS
@@ -51,7 +54,7 @@ Systemd service
 .I /etc/macfand.conf
 .RS
 .P
-Configuration file that can be tuned to get desired working temperature. The format must be
+Configuration file in libconfig format; preserve and validate existing settings before upgrade.
 .RE
 .I /var/log/macfand.log
 .RS
@@ -59,7 +62,7 @@ Configuration file that can be tuned to get desired working temperature. The for
 Log file. When log_level is 1, the following output is generated:
 .RE
 .RE
-.I /usr/local/macfand/machines
+.I /usr/share/macfand/machines
 .RS
 .P
 Directory of profiles

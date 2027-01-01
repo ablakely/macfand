@@ -1,0 +1,116 @@
+.TH MACCTL 1 "December 2026" "macctl 0.1.0" "User Commands"
+.SH NAME
+macctl \- read MacControl service status
+.SH SYNOPSIS
+.B macctl
+.B status
+[\fB--json\fR]
+.br
+.B macctl
+.B info
+[\fB--json\fR]
+.br
+.B macctl
+.B sensors
+[\fB--json\fR]
+.br
+.B macctl
+.B diagnostics
+[\fB--json\fR]
+.br
+.B macctl gpu|power|battery|display|keyboard|cpu status
+[\fB--json\fR]
+.br
+.B macctl display topology
+[\fB--json\fR]
+.br
+.B macctl gpu list
+[\fB--json\fR]
+.br
+.B macctl power profiles
+[\fB--json\fR]
+.br
+.B macctl power profile
+.I NAME
+.br
+.B macctl fan status
+[\fB--json\fR]
+.br
+.B macctl fan profiles
+[\fB--json\fR]
+.br
+.B macctl fan profile
+.I NAME
+.br
+.B macctl fan reload
+.br
+.B macctl
+[\fB--help\fR|\fB--version\fR]
+.SH DESCRIPTION
+.B macctl status
+and
+.B macctl info
+query the system D-Bus APIs and report independent macfand and maccontrold availability. maccontrold version, capabilities, and read-only platform observations are included when its API is available.
+.PP
+.B macctl gpu status,
+.B power status,
+.B battery status,
+.B display status,
+.B keyboard status,
+and
+.B cpu status
+query the corresponding read-only maccontrold methods. They return a nonzero status if maccontrold is unavailable. Unsupported subcommands are rejected; no GPU policy or hardware mutation commands are implemented here.
+.PP
+.B macctl display topology
+queries the read-only per-session maccontrold display API on the caller's user bus. The caller's logind session ID selects the session-specific service; this command does not use the privileged system service or require root. JSON output has schema version 1 and keeps session-service availability and API major separate from the topology dictionary. A missing session identity, service, or fresh topology is reported as unavailable and returns nonzero. The bounded call does not change display settings.
+.PP
+.B macctl gpu list
+returns the discovered graphics-device inventory from maccontrold. Runtime-suspended devices remain represented by the service's observation state; the command does not wake them.
+.PP
+.B macctl power profiles
+returns the current provider's advertised power-profile list and active profile. It is read-only; profile changes are not implemented in this command.
+.PP
+.B macctl power profile NAME
+validates the name against the active power-profiles-daemon provider, requests the change as the logged-in caller, and confirms the provider's observed active profile. The provider's authorization policy applies; the request may prompt through the desktop authorization agent. If the provider is absent, rejects the request, or does not report the requested result, the command fails. The setting is owned by power-profiles-daemon and is not stored in macfand configuration.
+.PP
+.B macctl sensors
+prints cached temperature sensor observations, validity, and sample age. Unavailable values remain unavailable and are never shown as zero.
+.PP
+.B macctl fan status
+prints cached fan targets, actual RPM validity and age, hardware limits, and whether macfand owns manual control. It does not change fan state.
+.PP
+.B macctl fan profiles
+lists only profile identifiers returned by macfand.
+.PP
+.B macctl fan profile NAME
+requests an advertised profile through macfand. The daemon performs authorization and validation. The command waits up to 40 seconds for the authorized response and returns a nonzero status if the request is denied or unavailable.
+.PP
+.B macctl fan reload
+requests an authorized configuration reload. Success means macfand accepted and queued the request; it does not indicate that replacement-process startup completed.
+.PP
+.B macctl diagnostics
+reports cached daemon health and thermal history. It does not trigger additional sensor reads.
+.PP
+Status inspection is read-only and does not require root privileges. The client never writes sysfs or SMC controls. D-Bus calls have bounded timeouts. Aggregate status can report one service unavailable while returning the other service's data.
+.SH OPTIONS
+.TP
+.B --json
+Print schema-versioned JSON suitable for scripts. Monotonic timestamps are valid only for the current boot. Missing samples and unavailable components remain explicit.
+.TP
+.B --help
+Show command usage.
+.TP
+.B --version
+Show the macctl client version.
+.SH EXIT STATUS
+.TP
+.B 0
+The command produced its read-only result. Aggregate status succeeds when one optional service is unavailable and reports that component's error.
+.TP
+.B 1
+The requested service is unavailable or output could not be produced. Component-specific platform commands require maccontrold.
+.TP
+.B 2
+Invalid command syntax or arguments.
+.SH SEE ALSO
+.BR macfand (1)

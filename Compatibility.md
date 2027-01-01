@@ -1,5 +1,7 @@
 macfand uses profiles configurations (located in the machines directory) to provide compatiblity with many machines as well as the ability to tune the performance of the fans for lower decebals.
 
+The statuses below are the project's historical hardware reports. They do not qualify this development branch's revised fan-control implementation. Every machine profile must be validated against the exact model, SMC, fan bounds, sensors, and kernel interface before physical control is enabled.
+
 | Device Identifer  | Confirmed | Untested  | Not Supported |
 |-------------------|-----------|-----------|---------------|
 | macpro1,1         | ✅        |           |               |
@@ -29,6 +31,7 @@ macfand uses profiles configurations (located in the machines directory) to prov
 | imac14,4          |           | ✅        |               |
 | imac15,1          |           | ✅        |               |
 | imac16,1          |           | ✅        |               |
+| imac16,2          |           | ✅        |               |
 | imac17,1          |           | ✅        |               |
 | imac18,1          |           | ✅        |               |
 | imac18,2          |           | ✅        |               |
