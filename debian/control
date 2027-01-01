@@ -1,0 +1,19 @@
+Source: macfand
+Section: utils
+Priority: optional
+Maintainer: Aaron Blakely <aaron@ephasic.org>
+Build-Depends: debhelper-compat (= 13), libconfig-dev, libsystemd-dev, pkg-config, dbus-daemon <!nocheck>, python3 <!nocheck>
+Rules-Requires-Root: no
+Homepage: https://github.com/ablakely/macfand
+
+Package: macfand
+Architecture: amd64
+Depends: ${shlibs:Depends}, ${misc:Depends}
+Recommends: dbus
+Suggests: polkitd
+Description: fan control daemon for Apple computers running Linux
+ macfand supports model-specific fan curves, temperature sensor groups,
+ legacy and modern applesmc hwmon interfaces, and fan telemetry.
+ This package includes the optional D-Bus API, but does not enable or
+ start fan control automatically. Validate the profile for your hardware
+ before activating the daemon.

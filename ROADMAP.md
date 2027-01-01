@@ -1,5 +1,12 @@
 # Macfand and MacControl Roadmap
 
+## Debian packaging (2026-12-31)
+
+- [ ] Qualify the draft macfand 2.0.0 Debian 13 amd64 package, including the full synthetic suite, binary contents, configuration preservation and service lifecycle in a disposable VM.
+- [ ] Review source-license provenance and attribution before publishing any Debian binary; retain all physical safety gates.
+
+See [Debian packaging](docs/debian-packaging.md) for the build and acceptance procedure.
+
 ## MacPro6,1 physical idle qualification and safety follow-up (2026-12-28)
 
 [Physical idle qualification and defect audit](docs/macpro6-1-idle-qualification-2026-12-28.md) records owner-operated tests on stock Debian 13 / kernel 6.12.122, at macfand `6cd9e31`: 1052 RPM requested, 790 RPM initial, 1051 RPM final (−1 RPM), followed by SIGINT readback `manual=0, output=790, input=790`. This is a limited idle-control/restoration result, not full thermal qualification. Named synthetic groups passed in the supplied output, but final suite exit/marker was not captured.

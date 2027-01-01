@@ -1,0 +1,41 @@
+# Debian package preparation
+
+The draft Debian packaging targets Debian 13 amd64 and builds the current
+macfand 2.0.0 daemon with D-Bus enabled. It does not change the upstream
+standalone build, AUR package, release tag, or optional macctl client.
+
+## Build and inspect (no installation)
+
+In a clean Debian 13 amd64 environment with the build tools installed:
+
+```sh
+sudo apt-get install build-essential debhelper dpkg-dev libconfig-dev libsystemd-dev pkg-config dbus-daemon python3
+dpkg-buildpackage -b -us -uc
+sh tests/run-deb-package.sh ../macfand_2.0.0-1_amd64.deb
+```
+
+The build runs the existing synthetic regression suite, then rebuilds the
+D-Bus daemon before installation staging. It uses normal Debian dependency
+calculation and the upstream Makefile. No physical fan controls are touched.
+
+## Preparation status
+
+The draft changelog parses as version 2.0.0-1 (UNRELEASED); shell syntax and rule dry-runs were checked. The preparation environment lacked `/var/lib/dpkg/status` and the required development packages, so `dpkg-buildpackage` stopped at dependency checks. No Debian binary build or lifecycle test is claimed.
+
+## Qualification before publishing
+
+- [ ] Build on Debian 13 amd64 with tests enabled; capture the complete result.
+- [ ] Inspect binary package contents, conffile, resolved dependencies,
+  hardening and generated maintainer scripts. Run lintian if available.
+- [ ] In a disposable Debian VM with no physical fan controls, verify fresh
+  installation, configuration preservation, upgrade and removal; confirm
+  install/upgrade do not enable, start, stop or restart the service.
+- [ ] Review the historical macfanctld GPL-3 notice versus the current
+  project's MIT LICENSE and confirm source provenance and appropriate
+  attribution before distributing any Debian binary.
+- [ ] Record remaining limitations, sign or checksum the qualified binary,
+  and obtain maintainer approval before publishing.
+
+This is a packaging draft, not a published Debian binary or a claim of
+Debian archive compliance. Retain the existing physical qualification
+requirements. Do not install on a running hardware control system for testing.

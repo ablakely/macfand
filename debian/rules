@@ -1,0 +1,31 @@
+#!/usr/bin/make -f
+
+export DEB_BUILD_MAINT_OPTIONS = hardening=+all
+export DEB_CFLAGS_MAINT_APPEND = -std=gnu99 -Wall -Wextra
+export WITH_DBUS = 1
+
+%:
+	dh $@
+
+override_dh_auto_build:
+	dh_auto_build -- WITH_DBUS=1
+
+override_dh_auto_test:
+ifeq (,$(filter nocheck,$(DEB_BUILD_OPTIONS)))
+	# The fixtures use their own compiler flags and isolated hardware/bus mocks.
+	env -u CFLAGS -u CPPFLAGS -u LDFLAGS sh tests/run-all.sh
+	# run-install.sh finishes with a standalone build. Rebuild the packaged variant.
+	$(MAKE) clean
+	dh_auto_build -- WITH_DBUS=1
+else
+	@echo 'Tests disabled by DEB_BUILD_OPTIONS=nocheck'
+endif
+
+override_dh_auto_install:
+	dh_auto_install --destdir=$(CURDIR)/debian/macfand -- PREFIX=/usr WITH_DBUS=1
+	# Debian installs the license as /usr/share/doc/macfand/copyright.
+	rm -f debian/macfand/usr/share/licenses/macfand/LICENSE
+	rmdir debian/macfand/usr/share/licenses/macfand debian/macfand/usr/share/licenses
+
+override_dh_installsystemd:
+	dh_installsystemd --no-enable --no-start --no-stop-on-upgrade
