@@ -51,4 +51,4 @@ Validate your machine profile before enabling the service. Ensure only one fan c
 
 ## License
 
-[MIT](LICENSE) — Aaron Blakely.
+[GPL-3.0-or-later](LICENSE) — Aaron Blakely, based on macfanctld by Mikael Strom. [Attribution](NOTICE.md).

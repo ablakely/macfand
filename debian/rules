@@ -24,7 +24,9 @@ endif
 
 override_dh_auto_install:
 	dh_auto_install --destdir=$(CURDIR)/debian/macfand -- PREFIX=/usr WITH_DBUS=1
-	# Debian installs the license as /usr/share/doc/macfand/copyright.
+	# Debian uses the common GPL license and package copyright file;
+	# retain the historical MIT notice and attribution with package docs.
+	mv debian/macfand/usr/share/licenses/macfand/LICENSE-MIT debian/macfand/usr/share/licenses/macfand/NOTICE.md debian/macfand/usr/share/doc/macfand/
 	rm -f debian/macfand/usr/share/licenses/macfand/LICENSE
 	rmdir debian/macfand/usr/share/licenses/macfand debian/macfand/usr/share/licenses
 

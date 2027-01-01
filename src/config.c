@@ -2,7 +2,9 @@
  * config.c - Configuration File Parser
  *
  * macfand - Fan control daemon for Apple Computers
- * Written by Aaron Blakely <aaron@ephasic.org>
+ * Original macfanctld: Copyright (C) 2010 Mikael Strom
+ * macfand modifications: Aaron Blakely <aaron@ephasic.org>
+ * SPDX-License-Identifier: GPL-3.0-or-later
 **/
 
 #include <stdio.h>

@@ -30,11 +30,11 @@ On a fresh Debian 13 amd64 VM with systemd and no Apple SMC exposed, copy the ca
 sudo sh tests/run-deb-lifecycle.sh --disposable-vm /path/to/macfand_2.0.0-1_amd64.deb
 ```
 
-The runner refuses non-VM environments and preexisting macfand installations. It installs the candidate, verifies the disabled/inactive service, upgrades to a temporary higher-version fixture with an inert `sleep` override, checks configuration preservation and that the dummy PID is unchanged, verifies active removal is rejected, then removes and purges the fixture. It never starts the real daemon. Use only a disposable VM, not the physical Macs or cluster host. No VM execution is claimed yet.
+The runner refuses non-VM environments and preexisting macfand installations. It installs the candidate, verifies the disabled/inactive service, upgrades to a temporary higher-version fixture with an inert `sleep` override, checks configuration preservation and that the dummy PID is unchanged, verifies active removal is rejected, then removes and purges the fixture. It never starts the real daemon. Use only a disposable VM, not the physical Macs or cluster host. The operator completed the full lifecycle test with inert service only at runner commit `2225e34` against candidate SHA-256 `d2bfccd36d8dca9cfa47b685c6a2e84f2c5626a9c9678fc41349b01ad1520551`. This qualifies that candidate; rebuild and repeat inspection/lifecycle checks on the final license-corrected artifact.
 
 Version 2.0.0 has not been installed on the operator's Mac Pro or 2008 Mac; the Debian build on the Mac Pro is synthetic/software evidence only.
 
-See also [the preliminary source-license review](debian-license-provenance.md).
+See also [the approved licensing correction and provenance review](debian-license-provenance.md).
 
 ## Qualification before publishing
 
@@ -44,9 +44,8 @@ See also [the preliminary source-license review](debian-license-provenance.md).
 - [ ] In a disposable Debian VM with no physical fan controls, verify fresh
   installation, configuration preservation, upgrade and removal; confirm
   install/upgrade do not enable a previously disabled service, start, stop or restart it; removal must refuse an active service and succeed after the administrator stops it in the disposable environment.
-- [ ] Review the historical macfanctld GPL-3 notice versus the current
-  project's MIT LICENSE and confirm source provenance and appropriate
-  attribution before distributing any Debian binary.
+- [x] Maintainer approved the combined GPL-3.0-or-later correction, with historical MIT notice and original attribution retained.
+- [ ] Verify final package notices and corresponding source before distributing any Debian binary.
 - [ ] Record remaining limitations, sign or checksum the qualified binary,
   and obtain maintainer approval before publishing.
 

@@ -34,7 +34,9 @@ diff -qr machines "$root/usr/share/macfand/machines"
 grep -Fxq 'ExecStart=/usr/bin/macfand -n -d' "$root/usr/lib/systemd/system/macfand.service"
 [ -f "$root/usr/share/dbus-1/system.d/org.maccontrol.Macfand1.conf" ]
 [ -f "$root/usr/share/polkit-1/actions/org.maccontrol.macfand.policy" ]
-[ -f "$root/usr/share/doc/macfand/copyright" ]
+grep -Fxq "License: GPL-3+" "$root/usr/share/doc/macfand/copyright"
+cmp LICENSE-MIT "$root/usr/share/doc/macfand/LICENSE-MIT"
+cmp NOTICE.md "$root/usr/share/doc/macfand/NOTICE.md"
 [ -f "$root/usr/share/man/man1/macfand.1.gz" ] || [ -f "$root/usr/share/man/man1/macfand.1" ]
 
 printf '%s\n' 'Debian package contents PASS; maintainer scripts and lifecycle still require VM qualification.'
